@@ -1,0 +1,2695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>GovBid Finder v2</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+  if (window.pdfjsLib) {
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  }
+</script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel2: #334155;
+    --border: #475569;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #3b82f6;
+    --accent2: #60a5fa;
+    --good: #10b981;
+    --warn: #f59e0b;
+    --bad: #ef4444;
+    --gold: #fbbf24;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh;
+  }
+  /* ----- API setup overlay ----- */
+  #setup {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.96);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100; padding: 20px;
+  }
+  #setup .box {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 32px; max-width: 520px; width: 100%;
+  }
+  #setup h1 { font-size: 24px; margin-bottom: 8px; }
+  #setup p { color: var(--muted); font-size: 14px; line-height: 1.5; margin-bottom: 16px; }
+  #setup input {
+    width: 100%; padding: 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg);
+    color: var(--text); font-size: 14px; margin-bottom: 12px;
+  }
+  #setup button {
+    width: 100%; padding: 12px; border: none; border-radius: 8px;
+    background: var(--accent); color: white; font-weight: 600;
+    cursor: pointer; font-size: 14px;
+  }
+  #setup button:hover { background: var(--accent2); }
+  #setup ol { padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
+  #setup ol a { color: var(--accent2); }
+  #setup .note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* ----- Header ----- */
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px;
+  }
+  header .brand { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+  header .brand .logo {
+    width: 28px; height: 28px; background: var(--accent); border-radius: 6px;
+    display: flex; align-items: center; justify-content: center; font-size: 14px;
+  }
+  header nav { display: flex; gap: 4px; }
+  header nav button {
+    background: transparent; color: var(--muted); border: none;
+    padding: 8px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500;
+  }
+  header nav button.active { background: var(--accent); color: white; }
+  header nav button:hover:not(.active) { background: var(--panel2); color: var(--text); }
+  header .actions { display: flex; gap: 8px; align-items: center; }
+  header .actions button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px;
+  }
+  header .actions button:hover { background: var(--border); }
+
+  /* ----- Tab containers ----- */
+  .tab { display: none; }
+  .tab.active { display: block; }
+
+  /* ----- Search tab layout ----- */
+  .search-layout { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 60px); }
+  @media (max-width: 900px) { .search-layout { grid-template-columns: 1fr; } }
+
+  /* Sidebar */
+  aside {
+    background: var(--panel); border-right: 1px solid var(--border);
+    padding: 20px; overflow-y: auto; max-height: calc(100vh - 60px);
+  }
+  aside h2 { font-size: 13px; text-transform: uppercase; color: var(--muted); margin-bottom: 12px; letter-spacing: 0.5px; }
+  aside label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; margin-top: 12px; }
+  aside input, aside select {
+    width: 100%; padding: 8px 10px; border-radius: 6px;
+    border: 1px solid var(--border); background: var(--bg);
+    color: var(--text); font-size: 13px;
+  }
+  aside .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  aside .presets { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  aside .presets button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 4px 8px; border-radius: 4px; font-size: 11px; cursor: pointer;
+  }
+  aside .presets button:hover { background: var(--accent); border-color: var(--accent); }
+  aside .checkbox { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; }
+  aside .checkbox input { width: auto; }
+  aside .cb-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text); cursor: pointer; }
+  aside .cb-row input { width: auto; margin: 0; }
+  aside .search-btn {
+    width: 100%; padding: 10px; background: var(--accent); color: white;
+    border: none; border-radius: 6px; font-weight: 600; cursor: pointer;
+    margin-top: 16px; font-size: 14px;
+  }
+  aside .search-btn:hover { background: var(--accent2); }
+  aside .reset-btn {
+    width: 100%; padding: 8px; background: transparent; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 6px; cursor: pointer;
+    margin-top: 8px; font-size: 12px;
+  }
+  aside .reset-btn:hover { color: var(--text); }
+
+  /* Main results area */
+  main { padding: 20px; overflow-x: auto; }
+  .results-header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 16px; flex-wrap: wrap; gap: 12px;
+  }
+  .results-header h2 { font-size: 18px; }
+  .results-header .count { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .view-toggle { display: flex; background: var(--panel); border-radius: 6px; padding: 2px; }
+  .view-toggle button {
+    background: transparent; color: var(--muted); border: none;
+    padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  }
+  .view-toggle button.active { background: var(--accent); color: white; }
+
+  /* Smart keywords */
+  .smart-keywords {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; margin-bottom: 16px;
+  }
+  .smart-keywords .label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .smart-keywords .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+    padding: 4px 10px; border-radius: 12px; font-size: 12px; cursor: pointer;
+  }
+  .chip:hover { background: var(--accent); border-color: var(--accent); }
+  .chip.active { background: var(--accent); border-color: var(--accent); }
+
+  /* Recommendations */
+  .recommendations {
+    background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(96,165,250,0.05));
+    border: 1px solid rgba(59,130,246,0.3); border-radius: 8px;
+    padding: 12px; margin-bottom: 16px;
+  }
+  .recommendations .label { font-size: 12px; color: var(--accent2); margin-bottom: 8px; font-weight: 600; }
+  .recommendations .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  /* Table view */
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border-radius: 8px; overflow: hidden; }
+  th, td { padding: 10px 12px; text-align: left; font-size: 13px; border-bottom: 1px solid var(--border); }
+  th { background: var(--panel2); color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 11px; cursor: pointer; user-select: none; }
+  th:hover { background: var(--border); color: var(--text); }
+  tr { cursor: pointer; transition: background 0.1s; }
+  tr:hover td { background: rgba(59,130,246,0.08); }
+  .deadline-soon { color: var(--warn); font-weight: 600; }
+  .deadline-passed { color: var(--bad); }
+  .badge {
+    display: inline-block; padding: 2px 6px; border-radius: 3px;
+    font-size: 10px; font-weight: 600; text-transform: uppercase;
+  }
+  .badge.sb { background: rgba(16,185,129,0.2); color: var(--good); }
+  .badge.lg { background: rgba(245,158,11,0.2); color: var(--warn); }
+  .badge.md { background: rgba(59,130,246,0.2); color: var(--accent2); }
+  .badge.award { background: rgba(251,191,36,0.2); color: var(--gold); }
+  .star { color: var(--muted); cursor: pointer; font-size: 16px; }
+  .star.active { color: var(--gold); }
+
+  /* Card view */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; cursor: pointer; transition: transform 0.1s, border-color 0.1s;
+  }
+  .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .card h3 { font-size: 14px; margin-bottom: 6px; line-height: 1.3; }
+  .card .meta { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+  .card .badges { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
+  .card .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .card .deadline { font-size: 12px; }
+  .card .star { font-size: 18px; }
+
+  /* Loading / empty */
+  .state-msg { padding: 60px 20px; text-align: center; color: var(--muted); }
+  .state-msg .big { font-size: 18px; margin-bottom: 8px; color: var(--text); }
+  .spinner {
+    border: 3px solid var(--panel2); border-top-color: var(--accent);
+    border-radius: 50%; width: 32px; height: 32px;
+    animation: spin 0.8s linear infinite; margin: 0 auto 16px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: none; align-items: center; justify-content: center;
+    z-index: 50; padding: 20px;
+  }
+  .modal-bg.show { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; max-width: 720px; width: 100%;
+    max-height: 90vh; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .modal-header {
+    padding: 16px 20px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  }
+  .modal-header h2 { font-size: 18px; line-height: 1.3; flex: 1; }
+  .modal-close { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 20px; }
+  .modal-tabs { display: flex; border-bottom: 1px solid var(--border); padding: 0 20px; }
+  .modal-tabs button {
+    background: transparent; color: var(--muted); border: none;
+    padding: 12px 16px; cursor: pointer; font-size: 13px;
+    border-bottom: 2px solid transparent;
+  }
+  .modal-tabs button.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+  .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+  .modal-section { margin-bottom: 16px; }
+  .modal-section h4 { font-size: 12px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .modal-section p, .modal-section a { font-size: 13px; line-height: 1.5; color: var(--text); word-break: break-word; }
+  .modal-section a { color: var(--accent2); }
+  .modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .modal-section .desc { white-space: pre-wrap; max-height: 320px; overflow-y: auto; padding: 12px; background: var(--bg); border-radius: 6px; border: 1px solid var(--border); font-size: 13px; line-height: 1.5; }
+
+  /* Paperwork checklist */
+  .checklist { list-style: none; }
+  .checklist li {
+    padding: 10px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 6px; margin-bottom: 6px;
+    display: flex; align-items: flex-start; gap: 10px; font-size: 13px;
+  }
+  .checklist input[type="checkbox"] { margin-top: 3px; }
+  .checklist .item-title { font-weight: 600; }
+  .checklist .item-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  /* Dashboard */
+  .dashboard { padding: 24px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px;
+  }
+  .stat-card .label { font-size: 12px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  .stat-card .value { font-size: 28px; font-weight: 700; }
+  .stat-card .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .charts-grid { grid-template-columns: 1fr; } }
+  .chart-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; height: 320px;
+  }
+  .chart-card h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; margin-bottom: 12px; }
+  .chart-card canvas { max-height: 250px; }
+
+  /* Favorites empty state */
+  .empty-fav { padding: 60px 20px; text-align: center; color: var(--muted); }
+  .ai-summary { background: rgba(96,165,250,0.08); border-left: 3px solid var(--accent2); padding: 6px 10px; margin-top: 6px; font-size: 12px; color: #cbd5e1; line-height: 1.45; border-radius: 0 4px 4px 0; }
+  .ai-summary .lbl { color: var(--accent2); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.3px; display: block; margin-bottom: 2px; }
+  .ai-summary.pending { color: var(--muted); font-style: italic; }
+  .ai-summary.error { background: rgba(239,68,68,0.08); border-left-color: var(--bad); color: #fecaca; }
+  .fit-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; margin-right: 4px; }
+  .fit-badge.good { background: rgba(16,185,129,0.2); color: var(--good); border: 1px solid rgba(16,185,129,0.4); }
+  .fit-badge.ok { background: rgba(245,158,11,0.2); color: var(--warn); border: 1px solid rgba(245,158,11,0.4); }
+  .fit-badge.bad { background: rgba(239,68,68,0.2); color: var(--bad); border: 1px solid rgba(239,68,68,0.4); }
+  .fit-btn { background: var(--panel2); color: var(--accent2); border: 1px solid var(--accent2); padding: 2px 8px; border-radius: 10px; font-size: 11px; cursor: pointer; font-weight: 600; }
+  .fit-btn:hover { background: var(--accent); color: white; }
+  .fit-btn.pending { color: var(--muted); border-color: var(--muted); cursor: wait; }
+  .fit-reason { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; font-style: italic; }
+  td.title-cell { max-width: 380px; }
+  td.title-cell .title-text { font-weight: 500; }
+</style>
+</head>
+<body>
+
+<!-- API setup overlay -->
+<div id="setup">
+  <div class="box">
+    <h1>Welcome to GovBid Finder v2</h1>
+    <p>To start searching live federal contract opportunities, enter your SAM.gov public API key.</p>
+    <ol>
+      <li>Log into <a href="https://sam.gov" target="_blank">sam.gov</a></li>
+      <li>Click your profile (top right) → Account Details</li>
+      <li>Find the API Key section and enter your password to reveal it</li>
+      <li>Copy and paste it below</li>
+    </ol>
+    <input type="password" id="api-key-input" placeholder="Paste your SAM.gov API key here" />
+    <p style="font-size:12px;color:var(--muted);margin:-4px 0 8px;">Optional: paste a <strong>Google Gemini API key</strong> (free tier!) to get AI-generated summaries of each opportunity. Skip it and you'll still get the full posting text — no AI summary on top. Get a free key at <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:var(--accent2);">aistudio.google.com</a>.</p>
+    <input type="password" id="gemini-key-input" placeholder="(optional) Gemini API key — free tier" />
+    <p style="font-size:12px;color:var(--muted);margin:-4px 0 4px;">Optional: deployed a proxy server? Paste its URL to let the AI read PDF attachments. (See <code>sam-proxy/README.md</code> for the 3-minute setup.)</p>
+    <input type="text" id="proxy-url-input" placeholder="(optional) https://your-proxy.vercel.app" />
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);margin:4px 0 12px;cursor:pointer;">
+      <input type="checkbox" id="remember-keys" /> Remember my keys in this browser
+    </label>
+    <button onclick="saveApiKey()">Start Searching</button>
+    <button onclick="testGeminiKey()" style="width:100%;padding:8px;margin-top:8px;background:transparent;color:var(--accent2);border:1px solid var(--accent2);border-radius:6px;cursor:pointer;font-size:12px;">Test Gemini key (see which models work)</button>
+    <div id="test-result" style="margin-top:10px;font-size:12px;color:var(--muted);"></div>
+    <p class="note">Keys are stored only in your browser memory for this session. Gemini's free tier covers ~1,500 summaries per day at zero cost. Full posting text is always shown for free either way.</p>
+  </div>
+</div>
+
+<!-- Header -->
+<header>
+  <div class="brand"><div class="logo">G</div> GovBid Finder <span style="color:var(--muted);font-weight:400;font-size:13px;">v2</span></div>
+  <nav>
+    <button class="tab-btn active" data-tab="search">Search</button>
+    <button class="tab-btn" data-tab="favorites">Favorites <span id="fav-count"></span></button>
+    <button class="tab-btn" data-tab="dashboard">Dashboard</button>
+    <button class="tab-btn" data-tab="profile">My Profile</button>
+  </nav>
+  <div class="actions">
+    <button onclick="exportCsv()">Export CSV</button>
+    <button onclick="checkSamQuota()" title="Check your SAM.gov daily quota">Check Quota</button>
+    <button onclick="if(confirm('Clear all cached searches and descriptions? Next search will hit SAM.gov fresh.')){clearAllCaches();alert('Cache cleared.');}" title="Force fresh data on next search">Clear Cache</button>
+    <button onclick="resetApiKey()">Change Key</button>
+  </div>
+</header>
+
+<!-- Search tab -->
+<div class="tab active" id="tab-search">
+  <div class="search-layout">
+    <aside>
+      <h2>Filters</h2>
+      <label>Keyword</label>
+      <input type="text" id="f-keyword" placeholder="e.g. tactical gear, drones" />
+
+      <label>NAICS Code</label>
+      <input type="text" id="f-naics" placeholder="e.g. 339920" />
+
+      <label>PSC / Classification Code</label>
+      <input type="text" id="f-psc" placeholder="e.g. 8470" />
+
+      <label>Agency Name</label>
+      <input type="text" id="f-agency" placeholder="e.g. Army, GSA" />
+
+      <label>State (Place of Performance)</label>
+      <select id="f-state">
+        <option value="">All states</option>
+      </select>
+
+      <label>Set-Aside Type (check all you want; empty = all)</label>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;">
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="none" checked> No Set-Aside (open to all)</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="SBA" checked> Total Small Business</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="SBP"> Partial Small Business</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="8A"> 8(a)</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="HZC"> HUBZone</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="SDVOSBC"> SDVOSB</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="WOSB"> WOSB</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="EDWOSB"> EDWOSB</label>
+        <label class="cb-row"><input type="checkbox" class="f-sa-cb" value="VSA"> Veteran-Owned (VA)</label>
+      </div>
+
+      <label>Notice Type (check all you want; empty = all)</label>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;display:flex;flex-direction:column;gap:4px;">
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="o" checked> Solicitation</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="k" checked> Combined Synopsis/Solicitation</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="p"> Pre-Solicitation</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="r"> Sources Sought</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="s"> Special Notice</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="a"> Award Notice</label>
+        <label class="cb-row"><input type="checkbox" class="f-nt-cb" value="u"> Justification (J&amp;A)</label>
+      </div>
+
+      <label>Posted Date Range</label>
+      <div class="row">
+        <input type="date" id="f-from" />
+        <input type="date" id="f-to" />
+      </div>
+      <div class="presets">
+        <button data-days="7">7d</button>
+        <button data-days="14">14d</button>
+        <button data-days="30">30d</button>
+        <button data-days="60">60d</button>
+        <button data-days="90">90d</button>
+      </div>
+
+      <label style="margin-top:14px;">Response Deadline (when bids are due)</label>
+      <div class="row">
+        <input type="date" id="f-rdl-from" />
+        <input type="date" id="f-rdl-to" />
+      </div>
+      <div class="presets">
+        <button class="rdl-preset" data-days="7">Next 7d</button>
+        <button class="rdl-preset" data-days="14">Next 14d</button>
+        <button class="rdl-preset" data-days="30">Next 30d</button>
+        <button class="rdl-preset" data-days="60">Next 60d</button>
+        <button class="rdl-preset" data-days="180">Next 6mo</button>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;">Hides bids whose deadline already passed. Default: today onward.</p>
+
+      <label class="checkbox"><input type="checkbox" id="f-active" checked /> Active only</label>
+      <label class="checkbox" style="margin-top:8px;"><input type="checkbox" id="f-eligible" checked /> Hide bids I can't qualify for</label>
+      <p style="font-size:11px;color:var(--muted);margin-top:2px;">Filters by your profile's set-aside checkboxes (e.g. hides WOSB/SDVOSB if you're not certified).</p>
+
+      <label>Auto-load posting text for first</label>
+      <div class="row" style="grid-template-columns:1fr auto;align-items:center;">
+        <input type="number" id="f-autoload" value="25" min="0" max="1000" />
+        <span style="font-size:12px;color:var(--muted);padding-left:6px;">results</span>
+      </div>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;">Others load on click. SAM.gov caps non-federal at ~1,000/day.</p>
+
+      <label class="checkbox" style="margin-top:14px;"><input type="checkbox" id="f-autosum" /> Auto-summarize with AI</label>
+      <p style="font-size:11px;color:var(--muted);margin-top:2px;">Off by default. Off = click 'Summarize' on each result you want.</p>
+
+      <label class="checkbox" style="margin-top:10px;"><input type="checkbox" id="f-readfiles" checked /> Read attached files (PDFs) when summarizing</label>
+      <p style="font-size:11px;color:var(--muted);margin-top:2px;">Pulls text from solicitation PDFs. Slower per call. If SAM blocks downloads (CORS), falls back to description only.</p>
+
+      <button class="search-btn" onclick="browseAll()" style="background:var(--good);">⚡ Show me best fits</button>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">Clears narrow filters, keeps your set-aside and date, sorts by fit. Use this every day.</p>
+      <button class="search-btn" onclick="runSearch()" style="margin-top:8px;">Search (with current filters)</button>
+      <button class="reset-btn" onclick="resetFilters()">Reset filters</button>
+    </aside>
+
+    <main>
+      <div id="assistant-box" style="background:linear-gradient(135deg,rgba(59,130,246,0.12),rgba(96,165,250,0.05));border:1px solid rgba(59,130,246,0.35);border-radius:10px;padding:14px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+          <span style="font-size:18px;">🤖</span>
+          <strong style="font-size:13px;color:var(--accent2);">Ask the assistant</strong>
+          <span style="font-size:11px;color:var(--muted);">— describe what you're looking for in plain English</span>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <input type="text" id="assistant-input" placeholder="e.g. find me bids on pants that need more than 10,000 units" style="flex:1;padding:10px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+          <button id="assistant-send" onclick="askAssistant()" style="background:var(--accent);color:white;border:none;padding:10px 18px;border-radius:6px;cursor:pointer;font-weight:600;font-size:13px;">Send</button>
+        </div>
+        <div id="assistant-reply" style="display:none;margin-top:10px;padding:10px;background:rgba(0,0,0,0.2);border-radius:6px;font-size:13px;line-height:1.5;color:#cbd5e1;"></div>
+      </div>
+      <div class="results-header">
+        <div>
+          <h2 style="display:inline-block;">Results<span class="count" id="result-count"></span></h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="score-top-btn" onclick="scoreTopVisible()" style="background:var(--panel2);color:var(--text);border:1px solid var(--accent2);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">Score top 10 fits</button>
+          <button id="sort-fit-btn" onclick="sortByFit()" style="background:var(--panel2);color:var(--muted);border:1px solid var(--border);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;">Sort by fit</button>
+          <div class="view-toggle">
+            <button class="view-btn active" data-view="table">Table</button>
+            <button class="view-btn" data-view="card">Cards</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="summary-progress" style="display:none;background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:#d1fae5;padding:8px 12px;border-radius:6px;margin-bottom:12px;font-size:12px;"></div>
+
+      <div class="smart-keywords" id="smart-keywords" style="display:none;">
+        <div class="label">Smart keyword suggestions — click to add</div>
+        <div class="chips" id="smart-chips"></div>
+      </div>
+
+      <div class="recommendations" id="recommendations" style="display:none;">
+        <div class="label">Recommended for you</div>
+        <div class="chips" id="rec-chips"></div>
+      </div>
+
+      <div id="results-area">
+        <div class="state-msg">
+          <div class="big">Start a search to find opportunities</div>
+          <div>Use the filters on the left, then click Search.</div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Favorites tab -->
+<div class="tab" id="tab-favorites">
+  <main style="padding:24px;">
+    <div class="results-header">
+      <div><h2 style="display:inline-block;">Favorites<span class="count" id="fav-count-2"></span></h2></div>
+      <div class="view-toggle">
+        <button class="fav-view-btn active" data-view="table">Table</button>
+        <button class="fav-view-btn" data-view="card">Cards</button>
+      </div>
+    </div>
+    <div id="favorites-area">
+      <div class="empty-fav">
+        <div class="big" style="color:var(--text);font-size:18px;">No favorites yet</div>
+        <div>Star bids from search results to save them here.</div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Dashboard tab -->
+<div class="tab" id="tab-dashboard">
+  <div class="dashboard">
+    <h2 style="margin-bottom:16px;">Dashboard</h2>
+    <div id="dashboard-empty" class="state-msg">
+      <div class="big">No data yet</div>
+      <div>Run a search and your stats will appear here.</div>
+    </div>
+    <div id="dashboard-content" style="display:none;">
+      <div class="stats-grid">
+        <div class="stat-card"><div class="label">Total Opportunities</div><div class="value" id="stat-total">0</div><div class="sub" id="stat-total-sub"></div></div>
+        <div class="stat-card"><div class="label">Active</div><div class="value" id="stat-active">0</div><div class="sub">currently open</div></div>
+        <div class="stat-card"><div class="label">Closing Soon</div><div class="value" id="stat-soon">0</div><div class="sub">within 7 days</div></div>
+        <div class="stat-card"><div class="label">Total Award $</div><div class="value" id="stat-award">$0</div><div class="sub">across award notices</div></div>
+        <div class="stat-card"><div class="label">Set-Aside Eligible</div><div class="value" id="stat-setaside">0</div><div class="sub">small biz / 8(a) / etc.</div></div>
+        <div class="stat-card"><div class="label">Favorited</div><div class="value" id="stat-fav">0</div><div class="sub">saved bids</div></div>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card"><h3>Top Agencies</h3><canvas id="chart-agency"></canvas></div>
+        <div class="chart-card"><h3>Notice Types</h3><canvas id="chart-type"></canvas></div>
+        <div class="chart-card"><h3>Set-Asides</h3><canvas id="chart-setaside"></canvas></div>
+        <div class="chart-card"><h3>Postings by Day</h3><canvas id="chart-posted"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Profile tab -->
+<div class="tab" id="tab-profile">
+  <main style="padding:24px;max-width:840px;margin:0 auto;">
+    <h2 style="margin-bottom:6px;">My Business Profile</h2>
+    <p style="color:var(--muted);font-size:13px;margin-bottom:20px;">Used by the Good Deals Finder to score each opportunity on how well it fits your capabilities. Saved in this browser only.</p>
+
+    <div style="background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:20px;">
+      <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Business description (what you do)</label>
+      <textarea id="p-desc" rows="4" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;resize:vertical;"></textarea>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Strengths / what you can deliver</label>
+          <textarea id="p-strengths" rows="5" placeholder="e.g. tactical apparel, plate carriers, combat shirts, body armor (resale), helmets (resale), night vision (resale)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;resize:vertical;"></textarea>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Exclusions / won't bid on</label>
+          <textarea id="p-excludes" rows="5" placeholder="e.g. firearms, ammunition, weapons systems, socks (can't manufacture)" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;resize:vertical;"></textarea>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Manufacturing / sourcing notes</label>
+          <textarea id="p-mfg" rows="3" placeholder="e.g. Main factory Nicaragua (TAA-compliant). Smaller US factory available for Berry-compliant contracts (limited capacity)." style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;font-family:inherit;resize:vertical;"></textarea>
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Compliance</label>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:8px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:6px;cursor:pointer;"><input type="checkbox" id="p-taa" /> TAA compliant</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:6px;cursor:pointer;"><input type="checkbox" id="p-berry" /> Berry compliant (limited)</label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" id="p-berry-full" /> Berry compliant (full capacity)</label>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Preferred NAICS codes (comma-separated)</label>
+          <input type="text" id="p-naics" placeholder="315990, 339920, 336992" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Preferred PSC codes (comma-separated)</label>
+          <input type="text" id="p-psc" placeholder="8415, 8470, 5855" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        </div>
+      </div>
+
+      <label style="display:block;font-size:12px;color:var(--muted);margin:16px 0 4px;">Set-asides you qualify for</label>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:10px;">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="SBA" /> Small Business</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="8A" /> 8(a)</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="HZC" /> HUBZone</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="SDVOSBC" /> SDVOSB</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="WOSB" /> WOSB</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="VSA" /> VOSB / VA</label>
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;"><input type="checkbox" class="p-sa" value="NONE" /> None (open competition only)</label>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Min comfortable contract value ($)</label>
+          <input type="number" id="p-min" placeholder="0" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        </div>
+        <div>
+          <label style="display:block;font-size:12px;color:var(--muted);margin-bottom:4px;">Max comfortable contract value ($)</label>
+          <input type="number" id="p-max" placeholder="0 = no limit" style="width:100%;padding:10px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;" />
+        </div>
+      </div>
+
+      <div style="margin-top:24px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button onclick="saveProfile()" style="background:var(--accent);color:white;border:none;padding:10px 20px;border-radius:6px;font-weight:600;cursor:pointer;">Save profile</button>
+        <button onclick="resetProfileDefaults()" style="background:var(--panel2);color:var(--text);border:1px solid var(--border);padding:10px 20px;border-radius:6px;cursor:pointer;">Reset to recommended defaults</button>
+        <span id="profile-status" style="align-self:center;font-size:12px;color:var(--good);"></span>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-bg" id="modal-bg">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="m-title">Title</h2>
+      <button class="modal-close" onclick="closeModal()">&times;</button>
+    </div>
+    <div class="modal-tabs">
+      <button class="modal-tab-btn active" data-mt="details">Details</button>
+      <button class="modal-tab-btn" data-mt="paperwork">Paperwork Checklist</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-tab-pane active" id="mt-details"></div>
+      <div class="modal-tab-pane" id="mt-paperwork" style="display:none;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============== STATE ==============
+const STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","DC","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","PR","VI","GU"];
+
+const KEYWORD_MAP = {
+  "tactical": ["tactical gear","body armor","plate carriers","helmets","load bearing equipment","tactical vests","holsters"],
+  "tactical gear": ["body armor","plate carriers","helmets","ballistic","load carrying","tactical equipment"],
+  "uniforms": ["clothing","apparel","BDU","ACU","combat uniform","footwear","boots"],
+  "drone": ["UAS","UAV","unmanned aerial","quadcopter","drone services","aerial surveillance"],
+  "drones": ["UAS","UAV","unmanned aerial","quadcopter","drone services"],
+  "it": ["information technology","software","cloud","cybersecurity","network","SaaS","IT services"],
+  "software": ["IT","SaaS","application development","cloud","information technology"],
+  "construction": ["renovation","general contractor","building","facility","HVAC","plumbing","electrical"],
+  "medical": ["medical supplies","pharmaceuticals","health care","hospital","clinical","biomedical"],
+  "training": ["instruction","education","curriculum","e-learning","instructional"],
+  "janitorial": ["cleaning","custodial","facility maintenance","sanitation"],
+  "food": ["catering","food service","subsistence","dining"],
+  "vehicle": ["automotive","trucks","fleet","transportation","parts"],
+  "office supplies": ["furniture","stationery","paper","printers"],
+  "translation": ["interpretation","linguistic","language services"],
+  "research": ["R&D","SBIR","STTR","studies","analysis","scientific"]
+};
+
+const PAPERWORK_TEMPLATES = {
+  "default": [
+    { title: "SAM.gov registration active", desc: "Verify your entity registration is current and not expired." },
+    { title: "Unique Entity ID (UEI)", desc: "Have your UEI ready — required on all submissions." },
+    { title: "Read solicitation in full", desc: "Note all submission deadlines, format requirements, and evaluation criteria." },
+    { title: "NAICS code eligibility", desc: "Confirm your business meets the size standard for the NAICS code." },
+    { title: "Past performance references", desc: "Prepare 3 relevant past performance write-ups (similar scope and dollar value)." },
+    { title: "Capability statement", desc: "1-2 page summary of your company, capabilities, differentiators, and contact info." },
+    { title: "Pricing/quote prepared", desc: "Itemized pricing with backup justification per the solicitation format." },
+    { title: "Required reps & certs", desc: "Complete any FAR/DFARS representations and certifications in the solicitation." },
+    { title: "Technical proposal drafted", desc: "Address every requirement and evaluation factor specifically." },
+    { title: "Submission format check", desc: "PDF, file naming, page limits, font size — match the solicitation exactly." }
+  ],
+  "a": [
+    { title: "Note award amount and awardee", desc: "Use this to gauge market pricing and target competitive opportunities." },
+    { title: "Look up similar past contracts", desc: "Track this NAICS or agency for future re-competes." },
+    { title: "Contact awardee for teaming", desc: "Subcontracting opportunities may exist." }
+  ],
+  "r": [
+    { title: "Capability statement submitted", desc: "Sources Sought is informational — respond to get on agency's radar." },
+    { title: "Highlight set-aside eligibility", desc: "Mention small business / 8(a) / SDVOSB / WOSB status clearly." },
+    { title: "Industry day attended", desc: "If the agency hosts one, attend or request a copy of materials." }
+  ],
+  "p": [
+    { title: "Mark calendar for solicitation release", desc: "Pre-Solicitation precedes the actual RFP — prep now." },
+    { title: "Submit questions during Q&A window", desc: "If allowed, clarify scope, requirements, and evaluation." }
+  ],
+  "o": [
+    { title: "Bid/no-bid decision documented", desc: "Confirm fit, capacity, and competitive position before investing time." },
+    { title: "Bid bond if required", desc: "Some solicitations require a bid bond or proposal guarantee." },
+    { title: "Q&A questions submitted by deadline", desc: "Ask early — answers help everyone but you go first." }
+  ],
+  "k": [
+    { title: "Bid/no-bid decision documented", desc: "Combined Synopsis/Solicitation moves fast — decide quickly." },
+    { title: "Quote prepared per FAR 12 format", desc: "Commercial items usually simpler quote format." }
+  ]
+};
+
+const state = {
+  apiKey: "",
+  geminiKey: "",
+  proxyUrl: "",
+  descriptions: {},     // noticeId -> full description text (cached)
+  results: [],
+  filtered: [],
+  view: "table",
+  favView: "table",
+  sortKey: "_fit",
+  sortDir: -1,
+  favorites: {}, // noticeId -> bid object
+  currentBid: null,
+  paperworkChecks: {}, // noticeId -> {idx: bool}
+  charts: {},
+  summaries: {},        // noticeId -> "summary text"
+  summaryStatus: {},    // noticeId -> "pending" | "done" | "error"
+  summarySearchId: 0,   // increments on each new search to abort stale jobs
+  profile: null,        // business profile
+  fitScores: {},        // noticeId -> { score: 0-100, reason: "...", flag: "good"|"ok"|"bad" }
+  fitStatus: {},        // noticeId -> "pending" | "done" | "error"
+  estValues: {},        // noticeId -> { value: number, note: "..." } | null when unknown
+  attachmentTexts: {},  // noticeId -> { text: "...", files: [filenames], error: "..." }
+  attachmentStatus: {}, // noticeId -> "pending" | "done" | "error" | "blocked"
+  quickFit: {},         // noticeId -> heuristic fit score 0-100 (instant, free)
+  renderLimit: 200      // how many rows to actually paint to the DOM (rest are in memory)
+};
+
+const DEFAULT_PROFILE = {
+  description: "Bidding entity is a US-registered SMALL BUSINESS (qualifies for Small Business Set-Aside contracts). Hispanic-owned (potentially eligible for SBA 8(a) Business Development Program if certified — currently NOT 8(a) certified). NOT women-owned, NOT veteran-owned. PRIMARY MODE: sourcing/reseller and 'buy-and-ship' contractor across a broad range of commodity, tactical, institutional, and industrial product categories. We source from supplier/dealer networks, add margin, and deliver to the federal customer. Affiliated manufacturing capability via a Nicaragua factory for high-volume TAA-compliant apparel and soft goods. No US manufacturing facility yet. Open to almost any product category that can be sourced from a wholesale distributor — limited mainly by regulated/licensed items (firearms, pharma, perishables) and complex labor-based service contracts.",
+  strengths: "DIRECT MANUFACTURING (Nicaragua TAA factory): tactical and combat apparel, plate carriers, combat shirts, combat trousers, packs, pouches, hats, soft goods. SOURCING / RESELLER across: apparel (military uniforms, BDU, ACU, work uniforms, scrubs, lab coats, athletic and PT gear, outerwear, parkas, rain gear, combat boots, athletic shoes, work boots, safety footwear); tactical and field gear (body armor, ballistic helmets, optics, night vision, scopes, knives, multi-tools, flashlights, headlamps, tents, sleeping bags, hydration packs, survival kits, IFAKs); commodity supplies (office supplies, paper, pens, toner, folders, copy paper); janitorial (toilet paper, paper towels, cleaning chemicals, mops, brooms, trash bags, hand soap, disinfectant); furniture (office furniture, desks, chairs, file cabinets, conference tables, barracks beds, dressers, lockers, shelving); hardware (light bulbs, LED fixtures, HVAC filters, hand tools, power tools, screws, fasteners, plumbing supplies); food and subsistence (coffee, tea, bottled water, snacks, MREs, packaged food); foodservice (cups, plates, utensils, food containers, foodservice gloves); medical commodity NON-PHARMA (bandages, gauze, exam gloves, surgical masks, thermometers, first aid kits, basic medical disposables); vehicle accessories (tires, batteries, motor oil, hydraulic fluid, floor mats, basic auto parts); WHOLE VEHICLES (cars, trucks, UTVs, mowers, ATVs — willing to take a shot via dealer relationships); construction materials (lumber, drywall, paint, varnish, concrete, roofing, insulation, fasteners); recreation and fitness (treadmills, weights, gym mats, basketball hoops, sports balls, fitness equipment); musical instruments (brass, woodwinds, percussion, guitars, music stands for military bands); toys, games, arts and crafts (for child development centers and MWR); electronics commodity (computer peripherals, cables, mice, keyboards, monitors, USB hubs, headsets, webcams); office equipment (copiers, printers, shredders, projectors); audio/video equipment (speakers, microphones, conference room AV, basic video gear); radios and communications (two-way radios, headsets, handheld comms, intercoms — non-classified). Strong supplier and distributor network across all categories — can typically get firm quotes in 24-48 hours.",
+  excludes: "Firearms (require FFL we don't hold). Ammunition. Weapons systems. Pharmaceuticals and FDA-regulated drugs (require special licensing). Fresh, perishable, or cold-chain food (no cold chain logistics). Labor-based and multi-year services contracts (consulting, security guards, janitorial services, IT services, staffing) — EXCEPTION: services where the deliverable is essentially supplying easily-sourceable products, or work directly related to apparel/soft-goods manufacturing we could perform. R&D contracts. Custom in-house US manufacturing (no US factory yet). Promotional items, challenge coins, plaques, branded merchandise. Books, manuals, training materials, publications. Plants, landscaping, nursery stock. Classified or security-cleared communications gear.",
+  mfgNotes: "Manufacturing: Nicaragua factory only (TAA-compliant / CAFTA-DR partner country). NO US manufacturing facility yet — Berry-compliant work is currently only possible by RESELLING product from US manufacturers in our supplier network, not via in-house production. Best fit for buy-and-ship awards that allow TAA-compliant sourcing or that we can fulfill as a reseller of US-made product.",
+  taa: true,
+  berry: false,
+  berryFull: false,
+  naics: "315210, 315250, 315990, 314910, 314120, 316210, 339920, 339930, 339940, 339992, 339999, 332215, 332999, 332994, 313220, 314999, 334118, 334220, 334310, 334511, 322291, 322230, 325611, 337105, 337127, 337214, 423110, 423120, 423130, 423210, 423220, 423310, 423320, 423330, 423390, 423410, 423420, 423430, 423440, 423450, 423490, 423610, 423620, 423710, 423720, 423730, 423810, 423820, 423830, 423840, 423850, 423860, 423910, 423920, 423990, 424110, 424120, 424130, 424310, 424320, 424330, 424340, 424410, 424420, 424450, 424490, 424690, 424710, 424910, 424920, 424950, 424990, 311920, 312111, 339113",
+  psc: "7110, 7125, 7195, 7210, 7220, 7310, 7320, 7330, 7340, 7350, 7360, 7510, 7520, 7530, 7610, 7810, 7820, 7830, 7910, 7920, 7930, 8105, 8115, 8125, 8135, 8405, 8410, 8415, 8420, 8425, 8430, 8435, 8440, 8445, 8450, 8455, 8460, 8465, 8470, 8475, 8520, 8530, 8540, 8955, 8960, 8965, 8970, 6210, 6230, 6240, 6250, 6505, 6510, 6515, 6532, 6545, 5110, 5120, 5130, 5140, 5305, 5306, 5310, 5320, 5340, 5345, 5350, 5820, 5825, 5895, 5965",
+  setAsides: ["SBA"],
+  minValue: 0,
+  maxValue: 0
+};
+
+// ============== INIT ==============
+function init() {
+  // populate state dropdown
+  const sel = document.getElementById("f-state");
+  STATES.forEach(s => {
+    const o = document.createElement("option");
+    o.value = s; o.textContent = s;
+    sel.appendChild(o);
+  });
+
+  // default posted date range = last 90 days (response deadline filter narrows further)
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - 90);
+  document.getElementById("f-to").value = isoDate(today);
+  document.getElementById("f-from").value = isoDate(past);
+  // default response deadline = today through next 180 days (hides expired bids)
+  const future180 = new Date(); future180.setDate(future180.getDate() + 180);
+  document.getElementById("f-rdl-from").value = isoDate(today);
+  document.getElementById("f-rdl-to").value = isoDate(future180);
+
+  // tab nav
+  document.querySelectorAll(".tab-btn").forEach(b => {
+    b.addEventListener("click", () => switchTab(b.dataset.tab));
+  });
+  // view toggle
+  document.querySelectorAll(".view-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".view-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      state.view = b.dataset.view;
+      renderResults();
+    });
+  });
+  document.querySelectorAll(".fav-view-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".fav-view-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      state.favView = b.dataset.view;
+      renderFavorites();
+    });
+  });
+  // modal tabs
+  document.querySelectorAll(".modal-tab-btn").forEach(b => {
+    b.addEventListener("click", () => {
+      document.querySelectorAll(".modal-tab-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      const mt = b.dataset.mt;
+      document.getElementById("mt-details").style.display = mt === "details" ? "block" : "none";
+      document.getElementById("mt-paperwork").style.display = mt === "paperwork" ? "block" : "none";
+    });
+  });
+
+  // posted date presets
+  document.querySelectorAll(".presets button:not(.rdl-preset)").forEach(b => {
+    b.addEventListener("click", () => {
+      const d = parseInt(b.dataset.days);
+      const t = new Date();
+      const p = new Date(); p.setDate(p.getDate() - d);
+      document.getElementById("f-from").value = isoDate(p);
+      document.getElementById("f-to").value = isoDate(t);
+    });
+  });
+  // response deadline presets
+  document.querySelectorAll(".rdl-preset").forEach(b => {
+    b.addEventListener("click", () => {
+      const d = parseInt(b.dataset.days);
+      const t = new Date();
+      const fut = new Date(); fut.setDate(fut.getDate() + d);
+      document.getElementById("f-rdl-from").value = isoDate(t);
+      document.getElementById("f-rdl-to").value = isoDate(fut);
+    });
+  });
+
+  // keyword input -> smart suggestions
+  document.getElementById("f-keyword").addEventListener("input", updateSmartKeywords);
+
+  // enter to search
+  document.querySelectorAll("aside input").forEach(i => {
+    i.addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+  });
+
+  // close modal on bg click
+  document.getElementById("modal-bg").addEventListener("click", (e) => {
+    if (e.target.id === "modal-bg") closeModal();
+  });
+
+  // assistant input -> enter
+  document.getElementById("assistant-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") askAssistant();
+  });
+
+  // persist auto-load preference
+  document.getElementById("f-autoload").addEventListener("change", () => {
+    try { localStorage.setItem("gbf_autoload", document.getElementById("f-autoload").value); } catch(e) {}
+  });
+
+  // re-render when eligibility filter toggled
+  document.getElementById("f-eligible").addEventListener("change", () => {
+    if (state.results.length) renderResults();
+  });
+  // re-render when set-aside or notice-type checkboxes change
+  document.querySelectorAll(".f-sa-cb, .f-nt-cb").forEach(cb => {
+    cb.addEventListener("change", () => { if (state.results.length) renderResults(); });
+  });
+
+  // load any stored keys + profile
+  loadStoredKeys();
+  loadProfile();
+}
+
+function isoDate(d) {
+  return d.toISOString().slice(0,10);
+}
+function mdy(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  return (d.getMonth()+1).toString().padStart(2,"0")+"/"+d.getDate().toString().padStart(2,"0")+"/"+d.getFullYear();
+}
+
+// ============== API KEY ==============
+function saveApiKey() {
+  const v = document.getElementById("api-key-input").value.trim();
+  if (!v) { alert("Please enter your SAM.gov API key"); return; }
+  state.apiKey = v;
+  state.geminiKey = document.getElementById("gemini-key-input").value.trim();
+  state.proxyUrl = (document.getElementById("proxy-url-input").value.trim() || "").replace(/\/+$/,"");
+  const remember = document.getElementById("remember-keys").checked;
+  try {
+    if (remember) {
+      localStorage.setItem("gbf_sam", state.apiKey);
+      localStorage.setItem("gbf_gemini", state.geminiKey);
+      localStorage.setItem("gbf_proxy", state.proxyUrl);
+      localStorage.setItem("gbf_remember", "1");
+    } else {
+      localStorage.removeItem("gbf_sam");
+      localStorage.removeItem("gbf_gemini");
+      localStorage.removeItem("gbf_proxy");
+      localStorage.removeItem("gbf_remember");
+    }
+  } catch(e) {}
+  document.getElementById("setup").style.display = "none";
+}
+function resetApiKey() {
+  state.apiKey = "";
+  state.geminiKey = "";
+  state.proxyUrl = "";
+  document.getElementById("api-key-input").value = "";
+  document.getElementById("gemini-key-input").value = "";
+  document.getElementById("proxy-url-input").value = "";
+  try {
+    localStorage.removeItem("gbf_sam");
+    localStorage.removeItem("gbf_gemini");
+    localStorage.removeItem("gbf_proxy");
+    localStorage.removeItem("gbf_remember");
+  } catch(e) {}
+  document.getElementById("setup").style.display = "flex";
+}
+async function testGeminiKey() {
+  const key = document.getElementById("gemini-key-input").value.trim();
+  const out = document.getElementById("test-result");
+  if (!key) { out.innerHTML = '<span style="color:var(--bad);">Paste a Gemini key first.</span>'; return; }
+  out.innerHTML = "Checking…";
+  try {
+    const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(key));
+    if (!res.ok) {
+      const t = await res.text();
+      out.innerHTML = '<span style="color:var(--bad);">HTTP '+res.status+': '+escapeHtml(t.slice(0,200))+'</span>';
+      return;
+    }
+    const data = await res.json();
+    const models = (data.models || [])
+      .filter(m => (m.supportedGenerationMethods||[]).includes("generateContent"))
+      .map(m => m.name.replace(/^models\//,""));
+    if (!models.length) {
+      out.innerHTML = '<span style="color:var(--warn);">Key works but NO models with generateContent are available. Likely the Generative Language API isn\'t fully enabled. Go to Google Cloud Console → APIs & Services → Library → search "Generative Language API" → Enable.</span>';
+      return;
+    }
+    out.innerHTML = '<span style="color:var(--good);">✓ Key works. Available models:</span><br>' + models.slice(0,10).map(m => '<code style="color:var(--accent2);">'+escapeHtml(m)+'</code>').join("<br>") + (models.length>10 ? '<br><em>(+ '+(models.length-10)+' more)</em>' : '');
+    // Auto-pick the best available model
+    const preferred = ["gemini-2.5-flash","gemini-2.5-flash-lite","gemini-2.5-pro","gemini-2.0-flash-001","gemini-2.0-flash-lite-001"];
+    const found = preferred.find(p => models.includes(p)) || models[0];
+    if (found) {
+      window.__autoModel = found;
+      out.innerHTML += '<br><strong style="color:var(--good);">Will use: ' + escapeHtml(found) + '</strong>';
+    }
+  } catch (e) {
+    out.innerHTML = '<span style="color:var(--bad);">Network error: '+escapeHtml(e.message)+'</span>';
+  }
+}
+
+function loadStoredKeys() {
+  try {
+    const sam = localStorage.getItem("gbf_sam");
+    const gem = localStorage.getItem("gbf_gemini");
+    const proxy = localStorage.getItem("gbf_proxy");
+    const rem = localStorage.getItem("gbf_remember") === "1";
+    if (rem) {
+      document.getElementById("remember-keys").checked = true;
+      if (sam) document.getElementById("api-key-input").value = sam;
+      if (gem) document.getElementById("gemini-key-input").value = gem;
+      if (proxy) document.getElementById("proxy-url-input").value = proxy;
+      if (sam) {
+        state.apiKey = sam;
+        state.geminiKey = gem || "";
+        state.proxyUrl = (proxy || "").replace(/\/+$/,"");
+        document.getElementById("setup").style.display = "none";
+      }
+    }
+    const al = localStorage.getItem("gbf_autoload");
+    if (al !== null) document.getElementById("f-autoload").value = al;
+  } catch(e) {}
+}
+
+// ============== TAB SWITCHING ==============
+function switchTab(name) {
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === "tab-"+name));
+  if (name === "favorites") renderFavorites();
+  if (name === "dashboard") renderDashboard();
+  if (name === "profile") renderProfile();
+}
+
+// ============== PROFILE ==============
+function renderProfile() {
+  const p = state.profile || DEFAULT_PROFILE;
+  document.getElementById("p-desc").value = p.description || "";
+  document.getElementById("p-strengths").value = p.strengths || "";
+  document.getElementById("p-excludes").value = p.excludes || "";
+  document.getElementById("p-mfg").value = p.mfgNotes || "";
+  document.getElementById("p-taa").checked = !!p.taa;
+  document.getElementById("p-berry").checked = !!p.berry;
+  document.getElementById("p-berry-full").checked = !!p.berryFull;
+  document.getElementById("p-naics").value = p.naics || "";
+  document.getElementById("p-psc").value = p.psc || "";
+  document.getElementById("p-min").value = p.minValue || "";
+  document.getElementById("p-max").value = p.maxValue || "";
+  document.querySelectorAll(".p-sa").forEach(cb => {
+    cb.checked = (p.setAsides || []).indexOf(cb.value) >= 0;
+  });
+}
+function saveProfile() {
+  const sa = [];
+  document.querySelectorAll(".p-sa").forEach(cb => { if (cb.checked) sa.push(cb.value); });
+  state.profile = {
+    description: document.getElementById("p-desc").value.trim(),
+    strengths: document.getElementById("p-strengths").value.trim(),
+    excludes: document.getElementById("p-excludes").value.trim(),
+    mfgNotes: document.getElementById("p-mfg").value.trim(),
+    taa: document.getElementById("p-taa").checked,
+    berry: document.getElementById("p-berry").checked,
+    berryFull: document.getElementById("p-berry-full").checked,
+    naics: document.getElementById("p-naics").value.trim(),
+    psc: document.getElementById("p-psc").value.trim(),
+    setAsides: sa,
+    minValue: Number(document.getElementById("p-min").value) || 0,
+    maxValue: Number(document.getElementById("p-max").value) || 0
+  };
+  try { localStorage.setItem("gbf_profile", JSON.stringify(state.profile)); } catch(e) {}
+  // clear scored cache since profile changed
+  state.fitScores = {};
+  state.fitStatus = {};
+  const st = document.getElementById("profile-status");
+  st.textContent = "Saved.";
+  setTimeout(() => { st.textContent = ""; }, 2000);
+}
+function resetProfileDefaults() {
+  state.profile = Object.assign({}, DEFAULT_PROFILE);
+  renderProfile();
+  const st = document.getElementById("profile-status");
+  st.textContent = "Loaded recommended defaults — review and click Save to keep.";
+  setTimeout(() => { st.textContent = ""; }, 5000);
+}
+function loadProfile() {
+  try {
+    const raw = localStorage.getItem("gbf_profile");
+    if (raw) state.profile = JSON.parse(raw);
+    else state.profile = Object.assign({}, DEFAULT_PROFILE);
+  } catch(e) {
+    state.profile = Object.assign({}, DEFAULT_PROFILE);
+  }
+}
+
+// ============== FIT SCORING ==============
+function profileToText(p) {
+  if (!p) return "";
+  const compliance = [];
+  if (p.taa) compliance.push("TAA-compliant");
+  if (p.berryFull) compliance.push("Berry-compliant (full capacity)");
+  else if (p.berry) compliance.push("Berry-compliant (limited capacity, smaller US factory only)");
+  if (!p.taa && !p.berry && !p.berryFull) compliance.push("No country-of-origin compliance");
+  return [
+    "Business description: " + (p.description || "(not set)"),
+    "Strengths: " + (p.strengths || "(not set)"),
+    "Will NOT bid on: " + (p.excludes || "(none specified)"),
+    "Manufacturing/sourcing: " + (p.mfgNotes || "(not set)"),
+    "Compliance: " + (compliance.join(", ") || "none"),
+    "Preferred NAICS: " + (p.naics || "(any)"),
+    "Preferred PSC: " + (p.psc || "(any)"),
+    "Qualifies for set-asides: " + ((p.setAsides && p.setAsides.length) ? p.setAsides.join(", ") : "(none)"),
+    "Contract value range: " + (p.minValue ? "$" + p.minValue : "$0") + " - " + (p.maxValue ? "$" + p.maxValue : "no upper limit")
+  ].join("\n");
+}
+
+async function runMultiKeywordSearch(keywords, parsed) {
+  if (!state.apiKey) { resetApiKey(); return; }
+  if (!keywords.length) return runSearch();
+  const area = document.getElementById("results-area");
+  area.innerHTML = '<div class="state-msg"><div class="spinner"></div><div>Running ' + keywords.length + ' parallel searches for: ' + escapeHtml(keywords.join(", ")) + '…</div></div>';
+
+  const daysBack = parsed?.daysBack ? Math.max(1, Math.min(365, parseInt(parsed.daysBack))) : 30;
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - daysBack);
+
+  const baseQs = (kw) => {
+    const p = new URLSearchParams();
+    p.set("api_key", state.apiKey);
+    p.set("limit", "300");
+    p.set("offset", "0");
+    p.set("postedFrom", mdy(isoDate(past)));
+    p.set("postedTo", mdy(isoDate(today)));
+    // Response deadline filter
+    const rdlFrom = document.getElementById("f-rdl-from").value;
+    const rdlTo = document.getElementById("f-rdl-to").value;
+    if (rdlFrom && rdlTo) {
+      p.set("rdlfrom", mdy(rdlFrom));
+      p.set("rdlto", mdy(rdlTo));
+    }
+    p.set("title", kw);
+    if (parsed?.naics) p.set("ncode", parsed.naics);
+    if (parsed?.psc) p.set("ccode", parsed.psc);
+    if (parsed?.agency) p.set("organizationName", parsed.agency);
+    if (parsed?.state) p.set("state", parsed.state);
+    // set-aside and notice type now applied client-side via checkboxes
+    return p.toString();
+  };
+
+  // Per-keyword paginate up to PER_KW_CAP results
+  const PER_KW_CAP = 5000;
+  const PAGE_SIZE = 1000;
+  const results = await Promise.all(keywords.map(async (kw) => {
+    try {
+      let allKwOpps = [];
+      let kwOffset = 0;
+      while (allKwOpps.length < PER_KW_CAP) {
+        const qs = baseQs(kw).replace(/[?&]?(limit|offset)=\d+/g, "");
+        const url = "https://api.sam.gov/opportunities/v2/search?" + qs + "&limit=" + PAGE_SIZE + "&offset=" + kwOffset;
+        const res = await fetch(url);
+        if (!res.ok) {
+          if (allKwOpps.length === 0) return { kw, opps: [], err: "HTTP " + res.status };
+          break;
+        }
+        const data = await res.json();
+        const page = data.opportunitiesData || [];
+        allKwOpps.push(...page);
+        if (page.length < PAGE_SIZE) break;
+        kwOffset += PAGE_SIZE;
+      }
+      return { kw, opps: allKwOpps };
+    } catch (e) {
+      return { kw, opps: [], err: e.message || "fetch failed" };
+    }
+  }));
+
+  // Merge + dedupe by noticeId, also tag each result with which keyword(s) matched
+  const map = new Map();
+  for (const { kw, opps } of results) {
+    for (const o of opps) {
+      if (!o.noticeId) continue;
+      if (map.has(o.noticeId)) {
+        map.get(o.noticeId)._matchedKw.push(kw);
+      } else {
+        o._matchedKw = [kw];
+        map.set(o.noticeId, o);
+      }
+    }
+  }
+  let merged = Array.from(map.values());
+
+  // Active filter
+  if (document.getElementById("f-active").checked) {
+    merged = merged.filter(o => (o.active || "").toLowerCase() === "yes");
+  }
+  // Sort by posted date desc
+  merged.sort((a,b) => new Date(b.postedDate || 0) - new Date(a.postedDate || 0));
+  // No artificial cap — keep all unique results merged across keywords
+
+  state.results = merged;
+  state.filtered = merged.slice();
+  renderResults();
+  renderRecommendations();
+  document.getElementById("result-count").textContent = " (" + merged.length + ")";
+
+  // Per-keyword count breakdown to help the user understand what matched
+  const breakdown = results.map(r => r.kw + ": " + r.opps.length).join(" • ");
+  const replyEl = document.getElementById("assistant-reply");
+  if (replyEl && replyEl.style.display !== "none") {
+    replyEl.innerHTML += '<div style="margin-top:8px;font-size:12px;color:var(--good);">Per-keyword results — ' + escapeHtml(breakdown) + '</div>';
+  }
+
+  summarizeAll(merged);
+}
+
+// ============== ASSISTANT (natural language → filters + post-criteria) ==============
+let assistantPostCriteria = "";
+
+async function askAssistant() {
+  if (!state.geminiKey) {
+    alert("The assistant needs your Gemini API key. Click 'Change Key' in the header to add one.");
+    return;
+  }
+  const q = document.getElementById("assistant-input").value.trim();
+  if (!q) return;
+  const reply = document.getElementById("assistant-reply");
+  const btn = document.getElementById("assistant-send");
+  btn.disabled = true; btn.textContent = "Thinking…";
+  reply.style.display = "block";
+  reply.innerHTML = '<em style="color:var(--muted);">Interpreting your request…</em>';
+
+  const prompt = "You convert a contractor's plain-English search query into a SET of SAM.gov keyword searches. **Think like a procurement officer.** Federal procurement notices rarely use generic category words ('apparel', 'food', 'gear') — they use specific product names ('combat trousers', 'BDU', 'subsistence', 'plate carrier').\n\n" +
+    "Your job: expand the user's query into a list of 4-8 specific search terms that real SAM.gov notice titles would actually contain. The app will run a search for each term in parallel, dedupe the results, and merge them.\n\n" +
+    "User question: \"" + q + "\"\n\n" +
+    "Today's date is " + new Date().toISOString().slice(0,10) + ".\n\n" +
+    "CRITICAL — SAM.gov does SUBSTRING matching on titles, not whole-word. Short generic words match unrelated things and pollute the results:\n" +
+    "  - 'cap' matches 'capacitor', 'capability', 'captain'  → BAD\n" +
+    "  - 'coat' matches 'coating', 'anti-corrosion coat'      → BAD\n" +
+    "  - 'boot' matches 'bootstrap', 'boot camp'             → BAD\n" +
+    "  - 'shirt' matches 't-shirt' AND 'sweatshirt' AND 'undershirt' → OK but borderline\n" +
+    "Always prefer 2+ word phrases that are unambiguous in the target domain.\n\n" +
+    "EXAMPLES of good expansion (note how each term is SPECIFIC and won't cause false matches):\n" +
+    "- 'apparel' -> ['uniform','combat shirt','combat trouser','field jacket','combat boot','patrol cap','utility uniform','tactical vest']\n" +
+    "- 'tactical gear' -> ['plate carrier','body armor','tactical vest','load bearing','holster','combat helmet']\n" +
+    "- 'food' -> ['subsistence','meal ready to eat','catering services','food service','MRE','ration pack']\n" +
+    "- 'IT services' -> ['cybersecurity','cloud computing','software development','network operations','help desk','IT support']\n" +
+    "- 'medical supplies' -> ['pharmaceutical','medical supply','surgical instrument','hospital equipment','clinical laboratory']\n" +
+    "- 'construction' -> ['renovation','HVAC services','roofing repair','general construction','facility repair']\n" +
+    "- 'pants' -> ['trouser','combat pant','utility pant','BDU trouser','ACU trouser']\n\n" +
+    "KEYWORD RULES (strict):\n" +
+    "- NEVER use a single-word keyword shorter than 5 letters unless it's a known product code or acronym (MRE, BDU, ACU, NSN, etc.).\n" +
+    "- If a single noun is ambiguous (cap, coat, boot, bar, can, kit, set), wrap it in a domain context (patrol cap, combat boot, field coat).\n" +
+    "- 4-8 keywords. Quality over quantity. Better to have 4 sharp terms than 8 noisy ones.\n\n" +
+    "Respond ONLY in valid JSON with these keys:\n" +
+    "- keywords: array of 4-8 strings (REQUIRED. Specific terms a procurement officer would actually put in a notice title. Each is a single word or 2-word phrase.)\n" +
+    "- daysBack: integer (default 30; up to 365 if user says 'recent' or 'last year')\n" +
+    "- criteria: string (REQUIRED. Conditions that CANNOT be a SAM.gov filter — quantities, dollar amounts, colors, specific specs, Berry/TAA compliance. e.g. 'quantity over 10,000 units'. Empty if none.)\n" +
+    "- explanation: string (REQUIRED. One sentence telling the user what you're expanding the query into.)\n\n" +
+    "ONLY include these if the user explicitly named them — otherwise OMIT them entirely:\n" +
+    "- naics: string (a full 6-digit NAICS code only if user said it directly)\n" +
+    "- psc: string (a full 4-character PSC code like '8415'; NEVER a 2-digit prefix)\n" +
+    "- agency: string (only if user named one)\n" +
+    "- state: string (US 2-letter code if user mentioned a state)\n" +
+    "- setAside: string (one of SBA, 8A, HZC, SDVOSBC, WOSB, VSA if user mentioned it)\n" +
+    "- ptype: string (one of p, o, k, r, s, a if user mentioned solicitation type)\n\n" +
+    "STRICT RULES:\n" +
+    "- Always return keywords as an ARRAY, even if just one term.\n" +
+    "- Pick specific product/service nouns federal contracting officers would use.\n" +
+    "- DO NOT invent NAICS or PSC codes.\n" +
+    "- DO NOT add agency, state, or set-aside filters unless explicitly mentioned.\n" +
+    "- Return ONLY the JSON object. No markdown. No backticks.";
+
+  try {
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + (window.__autoModel || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(state.geminiKey);
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 800, thinkingConfig: { thinkingBudget: 0 } }
+      })
+    });
+    if (!res.ok) {
+      const t = await res.text();
+      throw new Error("Gemini " + res.status + ": " + t.slice(0,140));
+    }
+    const data = await res.json();
+    let raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    // strip code fences if any
+    raw = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/,"").trim();
+    let parsed;
+    try { parsed = JSON.parse(raw); }
+    catch (e) {
+      // try to find a JSON object in the response
+      const m = raw.match(/\{[\s\S]*\}/);
+      if (m) parsed = JSON.parse(m[0]);
+      else throw new Error("Could not parse assistant response");
+    }
+
+    // Normalize keywords (handle both array form and legacy single string)
+    let keywords = [];
+    if (Array.isArray(parsed.keywords)) keywords = parsed.keywords.filter(Boolean);
+    else if (parsed.keyword) keywords = [parsed.keyword];
+    // dedupe + lowercase
+    keywords = [...new Set(keywords.map(k => String(k).trim().toLowerCase()))].filter(Boolean).slice(0, 8);
+
+    // Apply non-keyword filters to form (so user sees what's applied)
+    document.getElementById("f-keyword").value = keywords.join(", ");
+    if (parsed.naics) document.getElementById("f-naics").value = parsed.naics;
+    if (parsed.psc) document.getElementById("f-psc").value = parsed.psc;
+    if (parsed.agency) document.getElementById("f-agency").value = parsed.agency;
+    if (parsed.state) document.getElementById("f-state").value = parsed.state;
+    if (parsed.setAside) document.getElementById("f-setaside").value = parsed.setAside;
+    if (parsed.ptype) document.getElementById("f-ptype").value = parsed.ptype;
+    if (parsed.daysBack) {
+      const d = Math.max(1, Math.min(365, parseInt(parsed.daysBack)));
+      const today = new Date();
+      const past = new Date(); past.setDate(past.getDate() - d);
+      document.getElementById("f-from").value = isoDate(past);
+      document.getElementById("f-to").value = isoDate(today);
+    }
+
+    assistantPostCriteria = parsed.criteria || "";
+
+    // Build reply
+    let html = '<strong style="color:var(--text);">' + escapeHtml(parsed.explanation || "Search ready.") + '</strong>';
+    const applied = [];
+    if (keywords.length) applied.push("searching for: <strong>"+keywords.map(k => escapeHtml(k)).join(", ")+"</strong>");
+    if (parsed.naics) applied.push("NAICS: <strong>"+escapeHtml(parsed.naics)+"</strong>");
+    if (parsed.psc) applied.push("PSC: <strong>"+escapeHtml(parsed.psc)+"</strong>");
+    if (parsed.agency) applied.push("agency: <strong>"+escapeHtml(parsed.agency)+"</strong>");
+    if (parsed.state) applied.push("state: <strong>"+escapeHtml(parsed.state)+"</strong>");
+    if (parsed.setAside) applied.push("set-aside: <strong>"+escapeHtml(parsed.setAside)+"</strong>");
+    if (parsed.ptype) applied.push("type: <strong>"+escapeHtml(parsed.ptype)+"</strong>");
+    applied.push("posted: <strong>last " + (parsed.daysBack || 30) + " days</strong>");
+    html += '<div style="margin-top:6px;font-size:12px;color:var(--muted);">' + applied.join(" • ") + '</div>';
+    if (assistantPostCriteria) {
+      html += '<div style="margin-top:8px;padding:8px;background:rgba(245,158,11,0.1);border-left:3px solid var(--warn);border-radius:0 4px 4px 0;font-size:12px;color:#fde68a;"><strong>Heads up:</strong> SAM.gov can\'t filter for "' + escapeHtml(assistantPostCriteria) + '" — that\'s buried in the description. The AI summaries on each result will help you spot the matches.</div>';
+    }
+    html += '<div style="margin-top:8px;font-size:12px;color:var(--muted);">Running ' + keywords.length + ' parallel search' + (keywords.length===1?'':'es') + '…</div>';
+    reply.innerHTML = html;
+
+    // Run multi-keyword search
+    if (keywords.length > 1) await runMultiKeywordSearch(keywords, parsed);
+    else await runSearch();
+  } catch (e) {
+    reply.innerHTML = '<span style="color:var(--bad);">Assistant error: ' + escapeHtml(e.message || "unknown") + '</span>';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Send";
+  }
+}
+
+async function scoreTopVisible() {
+  if (!state.geminiKey) { alert("Add a Gemini API key first."); return; }
+  const list = state.filtered.slice(0, 10);
+  for (const o of list) {
+    if (state.fitScores[o.noticeId]) continue;
+    await scoreOpportunity(o.noticeId);
+    await sleep(2500); // respect rate limit
+  }
+}
+
+function sortByFit() {
+  state.sortKey = "__fit__";
+  state.sortDir = -1;
+  // custom sort: results with fit score sorted desc, unscored last
+  state.filtered.sort((a,b) => {
+    const sa = state.fitScores[a.noticeId]?.score ?? -1;
+    const sb = state.fitScores[b.noticeId]?.score ?? -1;
+    return sb - sa;
+  });
+  renderResults();
+}
+
+async function scoreOpportunity(noticeId) {
+  if (!state.geminiKey) { alert("Add a Gemini API key (click 'Change Key' header) to use fit scoring."); return; }
+  if (!state.profile) loadProfile();
+  const o = state.results.find(x => x.noticeId === noticeId) || state.favorites[noticeId];
+  if (!o) return;
+  state.fitStatus[noticeId] = "pending";
+  renderResults();
+  try {
+    if (!state.descriptions[noticeId]) await fetchDescriptionText(o);
+    let desc = state.descriptions[noticeId] || "";
+    const readFiles = document.getElementById("f-readfiles")?.checked;
+    if (readFiles && (o.resourceLinks || []).length) {
+      const att = await fetchAttachmentText(o);
+      if (att && att.text) desc += "\n\n=== ATTACHED FILES ===\n" + att.text;
+    }
+    const result = await callGeminiFit(o, desc);
+    state.fitScores[noticeId] = result;
+    state.fitStatus[noticeId] = "done";
+  } catch (e) {
+    state.fitStatus[noticeId] = "error";
+    state.fitScores[noticeId] = { score: 0, reason: "(Scoring failed: " + (e.message || "error").slice(0, 100) + ")", flag: "bad" };
+  }
+  renderResults();
+}
+
+async function callGeminiFit(o, descriptionText) {
+  const profile = profileToText(state.profile || DEFAULT_PROFILE);
+  const oppSummary = [
+    "Title: " + (o.title || ""),
+    "Agency: " + getAgency(o),
+    "NAICS: " + (o.naicsCode || "n/a"),
+    "PSC: " + (o.classificationCode || "n/a"),
+    "Set-Aside: " + (o.typeOfSetAsideDescription || "none"),
+    "Type: " + (o.type || ""),
+    "Place of Performance: " + (getState(o) || "n/a"),
+    "Award Amount (if any): " + (o.award?.amount ? "$" + o.award.amount : "n/a"),
+    "Description:\n" + (descriptionText || "(no description available)")
+  ].join("\n");
+  const prompt = "You are advising a federal contractor on whether to bid on a SAM.gov opportunity. Give a brutally honest fit score (0-100) and short reasoning.\n\n" +
+    "BUSINESS PROFILE:\n" + profile + "\n\n" +
+    "OPPORTUNITY:\n" + oppSummary + "\n\n" +
+    "Scoring guidance:\n" +
+    "- 80-100: Strong fit. Clear capability match, compliance match, in range.\n" +
+    "- 50-79: Possible fit but with caveats (capacity, compliance, sourcing risk).\n" +
+    "- 20-49: Weak fit. Big capability gaps or compliance issues.\n" +
+    "- 0-19: Don't bid. Explicitly excluded or fundamentally wrong.\n\n" +
+    "Respond in EXACTLY this format, no markdown, no extra text:\n" +
+    "SCORE: <number 0-100>\n" +
+    "REASON: <one or two sentences. Mention specific capability, compliance, or sourcing factors. Flag deal-breakers explicitly.>";
+
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + (window.__autoModel || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(state.geminiKey);
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 600, thinkingConfig: { thinkingBudget: 0 } }
+    })
+  });
+  if (!res.ok) {
+    const errTxt = await res.text();
+    throw new Error("Gemini " + res.status + ": " + errTxt.slice(0,140));
+  }
+  const data = await res.json();
+  const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  const scoreMatch = raw.match(/SCORE:\s*(\d{1,3})/i);
+  const reasonMatch = raw.match(/REASON:\s*([\s\S]+)/i);
+  const score = scoreMatch ? Math.min(100, Math.max(0, parseInt(scoreMatch[1]))) : 50;
+  const reason = reasonMatch ? reasonMatch[1].trim() : raw.trim().slice(0, 300);
+  let flag = "ok";
+  if (score >= 80) flag = "good";
+  else if (score < 50) flag = "bad";
+  return { score, reason, flag };
+}
+
+// ============== SMART KEYWORDS ==============
+function updateSmartKeywords() {
+  const q = document.getElementById("f-keyword").value.toLowerCase().trim();
+  const wrap = document.getElementById("smart-keywords");
+  const chips = document.getElementById("smart-chips");
+  if (!q) { wrap.style.display = "none"; return; }
+  // find best match
+  let suggestions = [];
+  for (const key of Object.keys(KEYWORD_MAP)) {
+    if (q.includes(key) || key.includes(q)) {
+      suggestions = suggestions.concat(KEYWORD_MAP[key]);
+    }
+  }
+  suggestions = [...new Set(suggestions)].slice(0, 8);
+  if (!suggestions.length) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  chips.innerHTML = "";
+  suggestions.forEach(s => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = "+ " + s;
+    c.addEventListener("click", () => {
+      const cur = document.getElementById("f-keyword").value;
+      document.getElementById("f-keyword").value = cur + (cur ? ", " : "") + s;
+      updateSmartKeywords();
+    });
+    chips.appendChild(c);
+  });
+}
+
+// ============== SEARCH ==============
+async function runSearch() {
+  if (!state.apiKey) { resetApiKey(); return; }
+  const params = new URLSearchParams();
+  params.set("api_key", state.apiKey);
+  params.set("limit", "1000");
+  params.set("offset", "0");
+
+  const kw = document.getElementById("f-keyword").value.trim();
+  if (kw) {
+    // use first comma-separated term as title query — API accepts one title
+    const first = kw.split(",")[0].trim();
+    if (first) params.set("title", first);
+  }
+  const naics = document.getElementById("f-naics").value.trim();
+  if (naics) params.set("ncode", naics);
+  const psc = document.getElementById("f-psc").value.trim();
+  if (psc) params.set("ccode", psc);
+  const ag = document.getElementById("f-agency").value.trim();
+  if (ag) params.set("organizationName", ag);
+  const st = document.getElementById("f-state").value;
+  if (st) params.set("state", st);
+  // Note: set-aside and notice-type are now applied client-side from checkbox groups so we can multi-select
+
+  const from = document.getElementById("f-from").value;
+  const to = document.getElementById("f-to").value;
+  if (!from || !to) { alert("Please select a date range"); return; }
+  params.set("postedFrom", mdy(from));
+  params.set("postedTo", mdy(to));
+
+  // Response deadline filter — hides bids whose deadline has passed
+  const rdlFrom = document.getElementById("f-rdl-from").value;
+  const rdlTo = document.getElementById("f-rdl-to").value;
+  if (rdlFrom && rdlTo) {
+    params.set("rdlfrom", mdy(rdlFrom));
+    params.set("rdlto", mdy(rdlTo));
+  }
+
+  const area = document.getElementById("results-area");
+  area.innerHTML = '<div class="state-msg"><div class="spinner"></div><div>Searching SAM.gov…</div></div>';
+
+  try {
+    // 1) Check cache first — if we already fetched this exact filter set in the last hour, reuse.
+    const cached = getCachedSearch(params);
+    if (cached) {
+      state.results = cached.opps;
+      state.filtered = cached.opps.slice();
+      state.searchTotal = cached.totalRecords;
+      state.searchNextOffset = cached.nextOffset;
+      state.lastSearchParams = params.toString();
+      state.renderLimit = 200;
+      scoreAllResults();
+      renderResults();
+      renderRecommendations();
+      const ageMin = Math.round((Date.now() - cached.fetchedAt) / 60000);
+      document.getElementById("result-count").textContent += " — from cache (" + ageMin + " min old, 0 SAM calls)";
+      summarizeAll(state.results);
+      return;
+    }
+
+    // 2) Fresh fetch — frugal default of 2 pages (2 SAM calls) for "broad" searches,
+    //    or just 1 page if the search has a tight keyword/PSC/NAICS that probably has fewer results.
+    const hasNarrowFilter = !!(params.get("title") || params.get("ncode") || params.get("ccode") || params.get("organizationName"));
+    const DEFAULT_PAGES = hasNarrowFilter ? 1 : 2;
+    const PAGE_SIZE = 1000;
+    let allOpps = [];
+    let offset = 0;
+    let totalRecords = 0;
+    let pageNum = 0;
+    while (pageNum < DEFAULT_PAGES) {
+      pageNum++;
+      params.set("offset", String(offset));
+      params.set("limit", String(PAGE_SIZE));
+      const res = await fetch("https://api.sam.gov/opportunities/v2/search?" + params.toString());
+      if (!res.ok) {
+        const txt = await res.text();
+        if (allOpps.length === 0) {
+          let helpMsg = '';
+          if (res.status === 429) helpMsg = '<div style="margin-top:10px;padding:10px;background:rgba(245,158,11,0.1);border-radius:6px;color:#fde68a;"><strong>Rate limited.</strong> You\'ve hit your SAM.gov daily quota (1,000 calls/day for non-federal accounts). Wait until midnight Pacific / 3am Eastern, or generate a new SAM.gov key from your Account Details page.</div>';
+          else if (res.status === 401 || res.status === 403) helpMsg = '<div style="margin-top:10px;padding:10px;background:rgba(239,68,68,0.1);border-radius:6px;color:#fecaca;"><strong>Key invalid or expired.</strong> Generate a new SAM.gov API key from your Account Details page and paste it via the Change Key button in the header.</div>';
+          else helpMsg = '<div style="margin-top:10px;padding:10px;background:rgba(239,68,68,0.1);border-radius:6px;color:#fecaca;">Click <strong>Check Quota</strong> in the header to diagnose.</div>';
+          area.innerHTML = '<div class="state-msg"><div class="big">SAM.gov error ' + res.status + '</div><div>' + escapeHtml(txt.slice(0,300)) + '</div>' + helpMsg + '</div>';
+          return;
+        }
+        // mid-pagination error — stop and use what we have, but TELL the user
+        console.warn("Pagination stopped at page " + pageNum + " due to " + res.status + ": " + txt.slice(0,200));
+        break;
+      }
+      const data = await res.json();
+      if (offset === 0) totalRecords = data.totalRecords || 0;
+      const pageOpps = data.opportunitiesData || [];
+      allOpps.push(...pageOpps);
+      // Update progress
+      const totalDisplay = totalRecords ? (" of " + totalRecords) : "";
+      area.innerHTML = '<div class="state-msg"><div class="spinner"></div><div>Fetched ' + allOpps.length + totalDisplay + ' (page ' + pageNum + ')…</div></div>';
+      if (pageOpps.length < PAGE_SIZE) break; // reached end
+      offset += PAGE_SIZE;
+    }
+    let opps = allOpps;
+    if (totalRecords > allOpps.length) {
+      console.info("Loaded " + allOpps.length + " of " + totalRecords + " from SAM.gov. Use 'Load 1000 more' to fetch the rest.");
+    }
+    // client-side filter: active only
+    if (document.getElementById("f-active").checked) {
+      opps = opps.filter(o => (o.active||"").toLowerCase() === "yes");
+    }
+    // additional client-side keyword filter for extra terms beyond first
+    const allTerms = kw.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+    if (allTerms.length > 1) {
+      opps = opps.filter(o => {
+        const hay = ((o.title||"")+" "+(o.description||"")).toLowerCase();
+        return allTerms.some(t => hay.includes(t));
+      });
+    }
+    state.results = opps;
+    state.filtered = opps.slice();
+    state.renderLimit = 200; // reset render pagination on new search
+    state.searchTotal = totalRecords;
+    state.searchNextOffset = offset; // where the next page would start
+    state.lastSearchParams = params.toString();
+    scoreAllResults();
+    renderResults();
+    renderRecommendations();
+    document.getElementById("result-count").textContent = " (" + opps.length + " of " + totalRecords + " total available, " + pageNum + " SAM calls)";
+    // Save to localStorage cache so future identical searches use 0 SAM calls
+    setCachedSearch(params, allOpps, totalRecords, offset);
+    // kick off AI summarization in background (skips if no Gemini key)
+    summarizeAll(opps);
+  } catch (err) {
+    area.innerHTML = '<div class="state-msg"><div class="big">Network error</div><div>' + escapeHtml(err.message || String(err)) + '</div><div style="margin-top:14px;padding:12px;background:rgba(245,158,11,0.1);border-radius:6px;color:#fde68a;font-size:13px;line-height:1.5;text-align:left;max-width:560px;margin-left:auto;margin-right:auto;">This could be one of:<br>1) <strong>You hit your SAM.gov daily quota</strong> (1,000 calls/day non-fed). Click <strong>Check Quota</strong> in the header to confirm.<br>2) <strong>SAM.gov is down</strong> — check <a href="https://status.sam.gov" target="_blank" style="color:var(--accent2);">status.sam.gov</a><br>3) <strong>Internet hiccup</strong> — refresh and try again<br>4) <strong>Browser extension blocked it</strong> (uBlock/Privacy Badger) — try a private/incognito window</div></div>';
+  }
+}
+
+// ============== SEARCH CACHE (saves SAM.gov quota by reusing recent searches) ==============
+const CACHE_TTL_MS = 60 * 60 * 1000;     // 1 hour — results stay fresh
+const CACHE_MAX_ENTRIES = 8;             // keep at most 8 cached searches
+
+function searchCacheKey(params) {
+  const keys = ["title","ncode","ccode","organizationName","state","postedFrom","postedTo","rdlfrom","rdlto"];
+  const sig = keys.map(k => k + "=" + (params.get(k) || "")).join("&");
+  return "gbf_cache_" + btoa(unescape(encodeURIComponent(sig))).slice(0, 80);
+}
+function getCachedSearch(params) {
+  try {
+    const raw = localStorage.getItem(searchCacheKey(params));
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    if (Date.now() - obj.fetchedAt > CACHE_TTL_MS) return null;
+    return obj;
+  } catch (e) { return null; }
+}
+function setCachedSearch(params, opps, totalRecords, nextOffset) {
+  try {
+    pruneCache();
+    localStorage.setItem(searchCacheKey(params), JSON.stringify({
+      opps: opps,
+      totalRecords: totalRecords,
+      nextOffset: nextOffset,
+      fetchedAt: Date.now()
+    }));
+  } catch (e) {
+    // probably quota — clear all caches and try once more
+    clearAllCaches();
+    try { localStorage.setItem(searchCacheKey(params), JSON.stringify({ opps, totalRecords, nextOffset, fetchedAt: Date.now() })); } catch (e2) {}
+  }
+}
+function pruneCache() {
+  try {
+    const keys = Object.keys(localStorage).filter(k => k.startsWith("gbf_cache_"));
+    if (keys.length < CACHE_MAX_ENTRIES) return;
+    const entries = keys.map(k => {
+      try { return { k, ts: JSON.parse(localStorage.getItem(k)).fetchedAt || 0 }; }
+      catch (e) { return { k, ts: 0 }; }
+    }).sort((a,b) => a.ts - b.ts);
+    while (entries.length >= CACHE_MAX_ENTRIES) {
+      localStorage.removeItem(entries.shift().k);
+    }
+  } catch (e) {}
+}
+function clearAllCaches() {
+  try {
+    Object.keys(localStorage).filter(k => k.startsWith("gbf_cache_") || k.startsWith("gbf_descache_")).forEach(k => localStorage.removeItem(k));
+  } catch (e) {}
+}
+
+async function checkSamQuota() {
+  if (!state.apiKey) { alert("Add your SAM.gov key first."); return; }
+  // Make a tiny test call (1 result, today's date) — uses minimum quota
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - 7);
+  const url = "https://api.sam.gov/opportunities/v2/search?api_key=" + encodeURIComponent(state.apiKey) +
+              "&postedFrom=" + mdy(isoDate(past)) + "&postedTo=" + mdy(isoDate(today)) + "&limit=1&offset=0";
+  try {
+    const res = await fetch(url);
+    // Headers SAM.gov sends back
+    const limitDay = res.headers.get("X-Ratelimit-Limit-day") || res.headers.get("x-ratelimit-limit-day");
+    const remainDay = res.headers.get("X-Ratelimit-Remaining-day") || res.headers.get("x-ratelimit-remaining-day");
+    const limitSec = res.headers.get("X-Ratelimit-Limit-second") || res.headers.get("x-ratelimit-limit-second");
+    const remainSec = res.headers.get("X-Ratelimit-Remaining-second") || res.headers.get("x-ratelimit-remaining-second");
+
+    let msg = "SAM.gov API status: " + res.status + " " + res.statusText + "\n\n";
+    if (limitDay !== null && remainDay !== null) {
+      msg += "Daily quota: " + remainDay + " of " + limitDay + " calls remaining today\n";
+    } else {
+      msg += "(Daily quota headers not exposed — but the call " + (res.ok ? "SUCCEEDED" : "FAILED") + ")\n";
+    }
+    if (limitSec !== null && remainSec !== null) {
+      msg += "Per-second: " + remainSec + " of " + limitSec + " remaining\n";
+    }
+    if (!res.ok) {
+      const t = await res.text();
+      msg += "\nResponse body: " + t.slice(0, 400);
+      if (res.status === 429) msg += "\n\n⚠️ YOU ARE RATE LIMITED. Wait until tomorrow (resets midnight Pacific / 3am Eastern) or generate a new key in your SAM.gov Account Details.";
+      if (res.status === 401 || res.status === 403) msg += "\n\n⚠️ Key is invalid or expired. Generate a new one in SAM.gov Account Details.";
+    } else {
+      msg += "\n✓ Key works. The error you saw was probably transient — try the search again.";
+    }
+    alert(msg);
+  } catch (e) {
+    alert("Network failure trying to reach SAM.gov:\n" + (e.message || e) + "\n\nThis means either:\n• You have no internet connection\n• SAM.gov is down (check status.sam.gov)\n• Your browser blocked the request (CORS / extension / corporate firewall)");
+  }
+}
+
+async function browseAll() {
+  // The "main" button — clears the narrow filters but keeps your date range,
+  // response deadline, set-aside checkboxes, and notice type checkboxes.
+  document.getElementById("f-keyword").value = "";
+  document.getElementById("f-naics").value = "";
+  document.getElementById("f-psc").value = "";
+  document.getElementById("f-agency").value = "";
+  document.getElementById("f-state").value = "";
+  document.getElementById("f-active").checked = true;
+  // Hide the assistant reply panel if it's open
+  const reply = document.getElementById("assistant-reply");
+  if (reply) reply.style.display = "none";
+  document.getElementById("assistant-input").value = "";
+  // Make sure sort is by fit
+  state.sortKey = "_fit";
+  state.sortDir = -1;
+  updateSmartKeywords();
+  await runSearch();
+}
+
+function resetFilters() {
+  document.getElementById("f-keyword").value = "";
+  document.getElementById("f-naics").value = "";
+  document.getElementById("f-psc").value = "";
+  document.getElementById("f-agency").value = "";
+  document.getElementById("f-state").value = "";
+  document.getElementById("f-active").checked = true;
+  // Reset set-aside checkboxes to sensible defaults (No Set-Aside + Total SB)
+  document.querySelectorAll(".f-sa-cb").forEach(cb => { cb.checked = (cb.value === "none" || cb.value === "SBA"); });
+  // Reset notice type checkboxes to sensible defaults (Solicitation + Combined Synopsis/Solicitation)
+  document.querySelectorAll(".f-nt-cb").forEach(cb => { cb.checked = (cb.value === "o" || cb.value === "k"); });
+  updateSmartKeywords();
+}
+
+// ============== HELPERS ==============
+function escapeHtml(s) {
+  if (!s) return "";
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+function daysUntil(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d)) return null;
+  return Math.ceil((d - new Date()) / (1000*60*60*24));
+}
+function fmtAward(amt) {
+  if (!amt) return null;
+  const n = Number(String(amt).replace(/[^0-9.]/g,""));
+  if (!n || isNaN(n)) return null;
+  if (n >= 1_000_000) return "$" + (n/1_000_000).toFixed(1) + "M";
+  if (n >= 1_000) return "$" + Math.round(n/1_000) + "K";
+  return "$" + n;
+}
+function sizeBadge(amt) {
+  if (!amt) return null;
+  const n = Number(String(amt).replace(/[^0-9.]/g,""));
+  if (!n || isNaN(n)) return null;
+  if (n >= 1_000_000) return { cls: "lg", text: "Large" };
+  if (n >= 100_000) return { cls: "md", text: "Medium" };
+  return { cls: "sb", text: "Small" };
+}
+function getState(o) {
+  return o?.placeOfPerformance?.state?.code || o?.placeOfPerformance?.state?.name || o?.officeAddress?.state || "";
+}
+function getAgency(o) {
+  return o.fullParentPathName ? o.fullParentPathName.split(".")[0] : (o.department || o.subTier || "");
+}
+
+// ============== AI SUMMARIES ==============
+async function summarizeAll(allOpps) {
+  // Cap auto-loading to first N to protect SAM.gov daily call limit
+  const limit = Math.max(0, Math.min(200, parseInt(document.getElementById("f-autoload").value)||0));
+  const opps = allOpps.slice(0, limit);
+  if (!opps.length) return;
+  state.summarySearchId++;
+  const thisJob = state.summarySearchId;
+  const autoSummarize = document.getElementById("f-autosum").checked;
+  // mark all pending (only if we'll generate AI summaries)
+  if (state.geminiKey) {
+    opps.forEach(o => {
+      if (!state.summaries[o.noticeId]) state.summaryStatus[o.noticeId] = "pending";
+    });
+  }
+  setSummaryProgress(opps, thisJob);
+  // Serial + paced to respect Gemini free-tier rate limit (30 RPM on flash-lite => ~2s/call).
+  // 2.5s gap gives safety margin.
+  const MIN_GAP_MS = 2500;
+  let lastCallAt = 0;
+  for (let i = 0; i < opps.length; i++) {
+    if (thisJob !== state.summarySearchId) return;
+    const o = opps[i];
+    // Always fetch description (cheap, lets user read posting without AI key)
+    try {
+      if (!state.descriptions[o.noticeId]) await fetchDescriptionText(o);
+    } catch (e) {}
+    // AI summary only if key set, toggle ON, and not already done
+    if (autoSummarize && state.geminiKey && !state.summaries[o.noticeId]) {
+      const text = state.descriptions[o.noticeId];
+      if (!text) {
+        state.summaries[o.noticeId] = "(No description text from SAM.gov)";
+        state.summaryStatus[o.noticeId] = "done";
+      } else {
+        const gap = Date.now() - lastCallAt;
+        if (gap < MIN_GAP_MS) await sleep(MIN_GAP_MS - gap);
+        if (thisJob !== state.summarySearchId) return;
+        try {
+          lastCallAt = Date.now();
+          const r = await callGemini(text, o.title || "");
+          state.summaries[o.noticeId] = r.summary;
+          if (r.estValue) state.estValues[o.noticeId] = r.estValue;
+          state.summaryStatus[o.noticeId] = "done";
+        } catch (e) {
+          const msg = e.message || "error";
+          if (msg.indexOf("429") >= 0) {
+            // rate-limited — back off 30s and retry once
+            state.summaryStatus[o.noticeId] = "pending";
+            if (thisJob === state.summarySearchId) { renderResults(); setSummaryProgress(opps, thisJob); }
+            await sleep(30000);
+            if (thisJob !== state.summarySearchId) return;
+            try {
+              lastCallAt = Date.now();
+              const r2 = await callGemini(text, o.title || "");
+              state.summaries[o.noticeId] = r2.summary;
+              if (r2.estValue) state.estValues[o.noticeId] = r2.estValue;
+              state.summaryStatus[o.noticeId] = "done";
+            } catch (e2) {
+              state.summaryStatus[o.noticeId] = "error";
+              state.summaries[o.noticeId] = "(Rate-limited. Try again in 1 minute or lower the auto-load number.)";
+            }
+          } else {
+            state.summaryStatus[o.noticeId] = "error";
+            state.summaries[o.noticeId] = "(AI summary failed: " + msg.slice(0, 120) + ")";
+          }
+        }
+      }
+    }
+    if (thisJob === state.summarySearchId) {
+      renderResults();
+      setSummaryProgress(opps, thisJob);
+    }
+  }
+  setSummaryProgress(opps, thisJob);
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function setSummaryProgress(opps, jobId) {
+  const el = document.getElementById("summary-progress");
+  if (!el) return;
+  if (!state.geminiKey) {
+    // still show a tiny note that descriptions are being fetched
+    el.style.display = "block";
+    const cached = opps.filter(o => state.descriptions[o.noticeId]).length;
+    if (cached >= opps.length) { el.style.display = "none"; return; }
+    el.innerHTML = "Fetching full posting text… <strong>" + cached + " of " + opps.length + "</strong>";
+    return;
+  }
+  if (jobId !== state.summarySearchId) return;
+  const done = opps.filter(o => state.summaries[o.noticeId]).length;
+  if (done === opps.length) {
+    el.style.display = "block";
+    el.innerHTML = "AI summaries: <strong>" + done + " of " + opps.length + "</strong> complete.";
+    setTimeout(() => { if (state.summarySearchId === jobId) el.style.display = "none"; }, 3000);
+  } else {
+    el.style.display = "block";
+    el.innerHTML = "AI summarizing… <strong>" + done + " of " + opps.length + "</strong>";
+  }
+}
+
+function decodeHtmlEntities(s) {
+  if (!s) return "";
+  const ta = document.createElement("textarea");
+  ta.innerHTML = s;
+  return ta.value;
+}
+function cleanDescription(raw) {
+  if (!raw) return "";
+  let text = raw;
+  // If response is JSON-wrapped like {"description":"..."}, extract the inner field
+  try {
+    const j = JSON.parse(raw);
+    if (j && typeof j === "object") {
+      text = j.description || j.content || j.text || raw;
+    }
+  } catch (e) { /* not JSON, keep as-is */ }
+  // Convert escaped newlines/tabs to real ones
+  text = text.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, " ");
+  // Strip HTML tags
+  text = text.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n\n").replace(/<[^>]+>/g, " ");
+  // Decode HTML entities
+  text = decodeHtmlEntities(text);
+  // Normalize whitespace but preserve paragraph breaks
+  text = text.replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  return text;
+}
+
+async function fetchDescriptionText(o) {
+  if (state.descriptions[o.noticeId]) return state.descriptions[o.noticeId];
+  // Check persistent localStorage cache first — saves a SAM.gov call across sessions
+  try {
+    const cached = localStorage.getItem("gbf_descache_" + o.noticeId);
+    if (cached) {
+      state.descriptions[o.noticeId] = cached;
+      return cached;
+    }
+  } catch (e) {}
+  if (!o.description) { state.descriptions[o.noticeId] = ""; return ""; }
+  const sep = o.description.includes("?") ? "&" : "?";
+  const url = o.description + sep + "api_key=" + encodeURIComponent(state.apiKey);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) { state.descriptions[o.noticeId] = ""; return ""; }
+    const txt = await res.text();
+    const cleaned = cleanDescription(txt);
+    const capped = cleaned.slice(0, 8000);
+    state.descriptions[o.noticeId] = capped;
+    // Persist to localStorage (descriptions don't change after posting; keep forever)
+    try { localStorage.setItem("gbf_descache_" + o.noticeId, capped); } catch (e) {}
+    return capped;
+  } catch (e) {
+    state.descriptions[o.noticeId] = "";
+    return "";
+  }
+}
+
+// ============== ATTACHMENT (PDF) READING ==============
+const MAX_ATTACHMENTS = 3;            // cap per opportunity
+const MAX_FILE_BYTES = 8 * 1024 * 1024; // 8 MB per file
+const MAX_TOTAL_CHARS = 18000;        // ~4.5k tokens total from files
+
+async function fetchAttachmentText(o) {
+  if (state.attachmentTexts[o.noticeId]) return state.attachmentTexts[o.noticeId];
+  const links = (o.resourceLinks || []).slice(0, MAX_ATTACHMENTS);
+  if (!links.length) {
+    state.attachmentTexts[o.noticeId] = { text: "", files: [], error: "no attachments" };
+    state.attachmentStatus[o.noticeId] = "done";
+    return state.attachmentTexts[o.noticeId];
+  }
+  state.attachmentStatus[o.noticeId] = "pending";
+  const out = { text: "", files: [], error: "" };
+  let totalChars = 0;
+  for (const link of links) {
+    if (totalChars >= MAX_TOTAL_CHARS) break;
+    const directUrl = link.includes("api_key=") ? link : link + (link.includes("?") ? "&" : "?") + "api_key=" + encodeURIComponent(state.apiKey);
+    // Route through proxy if one is set (gets around SAM.gov CORS)
+    const url = state.proxyUrl
+      ? state.proxyUrl + "/api/sam-file?url=" + encodeURIComponent(directUrl)
+      : directUrl;
+    let filename = "";
+    try {
+      const res = await fetch(url);
+      if (!res.ok) { out.error = "HTTP " + res.status; continue; }
+      // get filename from Content-Disposition if present
+      const cd = res.headers.get("content-disposition") || "";
+      const m = cd.match(/filename="?([^";]+)"?/i);
+      filename = m ? m[1] : "attachment";
+      const ct = (res.headers.get("content-type") || "").toLowerCase();
+      const buf = await res.arrayBuffer();
+      if (buf.byteLength > MAX_FILE_BYTES) { out.files.push(filename + " (skipped, too large)"); continue; }
+      let text = "";
+      if (ct.includes("pdf") || /\.pdf$/i.test(filename)) {
+        text = await extractPdfText(buf);
+      } else if (ct.startsWith("text/") || /\.(txt|csv|md)$/i.test(filename)) {
+        text = new TextDecoder("utf-8", { fatal: false }).decode(buf);
+      } else {
+        out.files.push(filename + " (unsupported format)"); continue;
+      }
+      const take = text.slice(0, MAX_TOTAL_CHARS - totalChars);
+      out.text += (out.text ? "\n\n--- " + filename + " ---\n" : "--- " + filename + " ---\n") + take;
+      totalChars += take.length;
+      out.files.push(filename);
+    } catch (e) {
+      const em = (e && e.message) || String(e);
+      out.error = em;
+      // CORS / network errors show up here
+      if (/CORS|Failed to fetch|NetworkError/i.test(em)) {
+        state.attachmentStatus[o.noticeId] = "blocked";
+        state.attachmentTexts[o.noticeId] = out;
+        return out;
+      }
+    }
+  }
+  state.attachmentTexts[o.noticeId] = out;
+  state.attachmentStatus[o.noticeId] = out.text ? "done" : "error";
+  return out;
+}
+
+async function extractPdfText(arrayBuffer) {
+  if (!window.pdfjsLib) return "";
+  try {
+    const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    const pages = Math.min(pdf.numPages, 40); // cap pages
+    let out = "";
+    for (let i = 1; i <= pages; i++) {
+      if (out.length > MAX_TOTAL_CHARS) break;
+      const page = await pdf.getPage(i);
+      const content = await page.getTextContent();
+      const pageText = content.items.map(it => it.str).join(" ");
+      out += pageText + "\n";
+    }
+    return out.replace(/\s+/g, " ").trim();
+  } catch (e) {
+    return "";
+  }
+}
+
+async function callGemini(descriptionText, title) {
+  const prompt = "You are a federal contracting analyst helping a contractor decide whether to bid on a SAM.gov opportunity. The contractor needs a detailed, concrete read of the solicitation — not a summary that just restates the title. Read everything below (description and any attached files) carefully.\n\n" +
+    "Respond in EXACTLY this format, plain text only, no markdown headers or bullet points:\n\n" +
+    "SUMMARY: <Write 5-8 information-dense sentences covering, in order: (1) exactly what product or service is being procured — be specific (e.g. 'OCP-pattern combat trousers, sizes XS-XXL, sage green ripstop nylon/cotton blend' not just 'uniforms'); (2) quantities, sizes, or scope if stated; (3) key technical specs, materials, or certifications required (mil-spec numbers, NSN, fabric requirements, etc.); (4) compliance requirements — Berry Amendment, TAA, country of origin restrictions, ITAR, security clearances; (5) who can bid — set-aside type, eligibility restrictions; (6) timeline — response deadline, period of performance, delivery schedule if given; (7) anything unusual or important the contractor should know (place of performance, single-source, no-bid clauses, hidden gotchas). Use plain prose. Be SPECIFIC. Avoid vague language like 'various items' — name them.>\n" +
+    "EST_VALUE: <your best estimate of the total contract dollar value as a plain integer with no $ or commas. Use stated quantity × realistic unit price, or scope of work × typical labor rates. Use 'unknown' ONLY if there's truly no signal — try to estimate when possible.>\n" +
+    "VALUE_NOTE: <one short phrase explaining the estimate basis, e.g. '10,000 trousers at ~$45 each' or 'one-year janitorial service for ~50K sqft facility'. Empty if EST_VALUE is unknown.>\n\n" +
+    "Title: " + title + "\n\nFull description and attached files:\n" + descriptionText;
+  const url = "https://generativelanguage.googleapis.com/v1beta/models/" + (window.__autoModel || "gemini-2.5-flash") + ":generateContent?key=" + encodeURIComponent(state.geminiKey);
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1400, thinkingConfig: { thinkingBudget: 0 } }
+    })
+  });
+  if (!res.ok) {
+    const errTxt = await res.text();
+    throw new Error("Gemini " + res.status + ": " + errTxt.slice(0,160));
+  }
+  const data = await res.json();
+  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+  // parse fields
+  const sMatch = text.match(/SUMMARY:\s*([\s\S]*?)(?=\n[A-Z_]+:|$)/i);
+  const vMatch = text.match(/EST_VALUE:\s*([^\n]*)/i);
+  const nMatch = text.match(/VALUE_NOTE:\s*([^\n]*)/i);
+  const summary = sMatch ? sMatch[1].trim() : text.trim();
+  let estValue = null;
+  if (vMatch) {
+    const raw = vMatch[1].trim().toLowerCase();
+    if (raw && raw !== "unknown" && raw !== "n/a" && raw !== "none") {
+      const n = Number(raw.replace(/[^0-9.]/g, ""));
+      if (n && !isNaN(n) && n > 0) {
+        estValue = { value: n, note: nMatch ? nMatch[1].trim() : "" };
+      }
+    }
+  }
+  return { summary, estValue };
+}
+
+async function summarizeOne(noticeId) {
+  if (!state.geminiKey) { alert("Add a Gemini API key (click 'Change Key' in header) to use AI summaries."); return; }
+  const o = state.results.find(x => x.noticeId === noticeId) || state.favorites[noticeId];
+  if (!o) return;
+  state.summaryStatus[noticeId] = "pending";
+  renderResults();
+  try {
+    if (!state.descriptions[noticeId]) await fetchDescriptionText(o);
+    let text = state.descriptions[noticeId] || "";
+    // Try to read attached files too, if enabled
+    const readFiles = document.getElementById("f-readfiles")?.checked;
+    if (readFiles && (o.resourceLinks || []).length) {
+      const att = await fetchAttachmentText(o);
+      if (att && att.text) text += "\n\n=== ATTACHED FILES ===\n" + att.text;
+    }
+    if (!text.trim()) {
+      state.summaries[noticeId] = "(No description text or attachments available)";
+      state.summaryStatus[noticeId] = "done";
+    } else {
+      const { summary, estValue } = await callGemini(text, o.title || "");
+      state.summaries[noticeId] = summary;
+      if (estValue) state.estValues[noticeId] = estValue;
+      state.summaryStatus[noticeId] = "done";
+    }
+  } catch (e) {
+    state.summaryStatus[noticeId] = "error";
+    state.summaries[noticeId] = "(Summary failed: " + (e.message || "error").slice(0, 100) + ")";
+  }
+  renderResults();
+}
+
+async function loadDescOnDemand(noticeId) {
+  const o = state.results.find(x => x.noticeId === noticeId) || state.favorites[noticeId];
+  if (!o) return;
+  await fetchDescriptionText(o);
+  if (state.geminiKey && !state.summaries[noticeId]) {
+    state.summaryStatus[noticeId] = "pending";
+    try {
+      const s = await callGemini(state.descriptions[noticeId] || "", o.title || "");
+      state.summaries[noticeId] = s;
+      state.summaryStatus[noticeId] = "done";
+    } catch (e) {
+      state.summaries[noticeId] = "(AI summary failed: " + (e.message||"error") + ")";
+      state.summaryStatus[noticeId] = "error";
+    }
+  }
+  openModal(noticeId); // re-render modal
+}
+
+function renderSummaryBlock(noticeId) {
+  if (!state.geminiKey) return ""; // hide when feature is off
+  const summary = state.summaries[noticeId];
+  const status = state.summaryStatus[noticeId];
+  const ev = state.estValues[noticeId];
+  let evHtml = "";
+  if (ev) {
+    evHtml = ' <span class="badge award" title="'+escapeHtml(ev.note||"")+'">~'+fmtAward(ev.value)+' est.</span>';
+  }
+  if (summary) {
+    const cls = status === "error" ? " error" : "";
+    return '<div class="ai-summary'+cls+'"><span class="lbl">What they want'+evHtml+'</span>'+escapeHtml(summary)+(ev && ev.note ? '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Est. basis: '+escapeHtml(ev.note)+'</div>' : '')+'</div>';
+  }
+  if (status === "pending") {
+    return '<div class="ai-summary pending"><span class="lbl">What they want</span>Generating summary…</div>';
+  }
+  // No summary yet — show Summarize button
+  return '<div style="margin-top:6px;"><button class="fit-btn" style="background:var(--panel2);color:#cbd5e1;border:1px dashed var(--accent2);" onclick="event.stopPropagation();summarizeOne(\''+escapeHtml(noticeId)+'\')">Summarize this</button></div>';
+}
+
+function renderFitBlock(noticeId) {
+  const f = state.fitScores[noticeId];
+  const st = state.fitStatus[noticeId];
+  if (f) {
+    return '<div style="margin-top:6px;"><span class="fit-badge '+f.flag+'">FIT '+f.score+'/100</span><div class="fit-reason">'+escapeHtml(f.reason)+'</div></div>';
+  }
+  if (st === "pending") {
+    return '<div style="margin-top:6px;"><span class="fit-btn pending">Scoring…</span></div>';
+  }
+  if (state.geminiKey) {
+    return '<div style="margin-top:6px;"><button class="fit-btn" onclick="event.stopPropagation();scoreOpportunity(\''+escapeHtml(noticeId)+'\')">Score fit for me</button></div>';
+  }
+  return "";
+}
+
+// ============== CHECKBOX FILTERS (set-aside + notice type) ==============
+function getCheckedValues(cls) {
+  return Array.from(document.querySelectorAll("." + cls)).filter(cb => cb.checked).map(cb => cb.value);
+}
+
+function passesNoticeType(o) {
+  const checked = getCheckedValues("f-nt-cb");
+  if (!checked.length) return true; // empty = pass all
+  // SAM.gov returns full type names; we need to map ptype codes to those
+  const typeMap = {
+    p: ["presolicitation","pre-solicitation"],
+    o: ["solicitation"],
+    k: ["combined synopsis/solicitation","combined"],
+    r: ["sources sought"],
+    s: ["special notice"],
+    a: ["award notice","award"],
+    u: ["justification"]
+  };
+  const t = (o.type || o.baseType || "").toLowerCase();
+  for (const c of checked) {
+    const names = typeMap[c] || [];
+    if (names.some(n => t.includes(n) || (n === "solicitation" && t === "solicitation"))) return true;
+  }
+  return false;
+}
+
+function passesSetAsideFilter(o) {
+  const checked = getCheckedValues("f-sa-cb");
+  if (!checked.length) return true;
+  const desc = (o.typeOfSetAsideDescription || "").toLowerCase();
+  for (const c of checked) {
+    if (c === "none" && (!desc || desc.includes("no set aside") || desc === "")) return true;
+    if (c === "SBA" && desc.includes("total small business")) return true;
+    if (c === "SBP" && desc.includes("partial small business")) return true;
+    if (c === "8A" && desc.includes("8(a)")) return true;
+    if (c === "HZC" && desc.includes("hubzone")) return true;
+    if (c === "SDVOSBC" && (desc.includes("sdvosb") || desc.includes("service-disabled veteran"))) return true;
+    if (c === "WOSB" && desc.includes("wosb") && !desc.includes("edwosb")) return true;
+    if (c === "EDWOSB" && desc.includes("edwosb")) return true;
+    if (c === "VSA" && desc.includes("veteran-owned small business") && !desc.includes("service-disabled")) return true;
+  }
+  return false;
+}
+
+// ============== HEURISTIC FIT SCORING (instant, no AI calls) ==============
+function quickFitScore(o, profile) {
+  if (!profile) return 50;
+  let score = 50;
+  const profileNaics = (profile.naics || "").split(/[\s,]+/).map(s=>s.trim()).filter(Boolean);
+  const profilePsc = (profile.psc || "").split(/[\s,]+/).map(s=>s.trim()).filter(Boolean);
+
+  // NAICS exact match — biggest boost
+  if (o.naicsCode && profileNaics.includes(o.naicsCode)) score += 25;
+
+  // PSC match — exact or by 2-digit FSG prefix
+  if (o.classificationCode) {
+    if (profilePsc.includes(o.classificationCode)) score += 18;
+    else if (profilePsc.some(p => o.classificationCode.slice(0,2) === p.slice(0,2))) score += 10;
+  }
+
+  // Set-aside compatibility — heavy penalty if can't bid
+  const userSAs = profile.setAsides || [];
+  if (userCanBid(o, userSAs)) {
+    score += 5;
+  } else {
+    score -= 40;
+  }
+
+  // Title keyword match against strengths
+  const title = (o.title || "").toLowerCase();
+  const strengthWords = [...new Set(((profile.strengths || "") + " " + (profile.description || "")).toLowerCase().match(/\b[a-z]{5,}\b/g) || [])];
+  let strengthHits = 0;
+  for (const w of strengthWords) { if (title.includes(w)) strengthHits++; }
+  score += Math.min(strengthHits * 3, 18);
+
+  // Title keyword match against exclusions — penalty
+  const excludeWords = [...new Set((profile.excludes || "").toLowerCase().match(/\b[a-z]{5,}\b/g) || [])];
+  for (const w of excludeWords) {
+    if (title.includes(w)) { score -= 30; break; }
+  }
+
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function scoreAllResults() {
+  if (!state.results.length || !state.profile) return;
+  state.results.forEach(o => {
+    if (state.quickFit === undefined) state.quickFit = {};
+    state.quickFit[o.noticeId] = quickFitScore(o, state.profile);
+  });
+}
+
+// ============== ELIGIBILITY FILTER ==============
+function userCanBid(opp, userSetAsides) {
+  const desc = (opp.typeOfSetAsideDescription || "").toLowerCase();
+  if (!desc || desc.includes("no set aside") || desc === "none") return true; // open / unrestricted
+  if (!userSetAsides || !userSetAsides.length) return true; // user hasn't set any
+  for (const sa of userSetAsides) {
+    if (sa === "SBA" && (desc.includes("total small business") || desc.includes("partial small business"))) return true;
+    if (sa === "8A" && desc.includes("8(a)")) return true;
+    if (sa === "HZC" && desc.includes("hubzone")) return true;
+    if (sa === "SDVOSBC" && (desc.includes("sdvosb") || desc.includes("service-disabled veteran"))) return true;
+    if (sa === "WOSB" && desc.includes("wosb") && !desc.includes("edwosb")) return true;
+    if (sa === "EDWOSB" && desc.includes("edwosb")) return true;
+    if (sa === "VSA" && desc.includes("veteran-owned small business") && !desc.includes("service-disabled")) return true;
+  }
+  return false;
+}
+
+// ============== RENDER RESULTS ==============
+function renderResults() {
+  const area = document.getElementById("results-area");
+  // Apply all client-side filters: eligibility + checkbox set-aside + notice type
+  const eligOn = document.getElementById("f-eligible")?.checked;
+  const userSAs = state.profile?.setAsides || [];
+  state.filtered = state.results.filter(o => {
+    if (eligOn && userSAs.length && !userCanBid(o, userSAs)) return false;
+    if (!passesSetAsideFilter(o)) return false;
+    if (!passesNoticeType(o)) return false;
+    return true;
+  });
+  const hidden = state.results.length - state.filtered.length;
+  if (hidden > 0) {
+    document.getElementById("result-count").textContent = " (" + state.filtered.length + " of " + state.results.length + ", " + hidden + " hidden by filters)";
+  } else {
+    document.getElementById("result-count").textContent = state.results.length ? " (" + state.results.length + ")" : "";
+  }
+  if (!state.filtered.length) {
+    area.innerHTML = '<div class="state-msg"><div class="big">No results</div><div>Try widening your filters or date range.</div></div>';
+    document.getElementById("smart-keywords").style.display = "none";
+    return;
+  }
+  // sort
+  const arr = state.filtered.slice().sort((a,b) => {
+    let va, vb;
+    if (state.sortKey === "_fit") {
+      va = state.quickFit[a.noticeId] ?? 0;
+      vb = state.quickFit[b.noticeId] ?? 0;
+    } else if (state.sortKey === "responseDeadLine" || state.sortKey === "postedDate") {
+      va = a[state.sortKey] ? new Date(a[state.sortKey]).getTime() : 0;
+      vb = b[state.sortKey] ? new Date(b[state.sortKey]).getTime() : 0;
+    } else {
+      va = a[state.sortKey] || "";
+      vb = b[state.sortKey] || "";
+    }
+    if (va < vb) return -1 * state.sortDir;
+    if (va > vb) return 1 * state.sortDir;
+    return 0;
+  });
+  // Paginate the DOM render only (data stays in memory)
+  const limit = state.renderLimit || 200;
+  const slice = arr.slice(0, limit);
+  const remaining = arr.length - slice.length;
+  if (state.view === "table") renderTable(area, slice);
+  else renderCards(area, slice);
+  // Append "Show more" / "Load more from SAM" footer
+  const samMoreAvailable = (state.searchTotal || 0) - (state.results.length || 0);
+  if (remaining > 0 || samMoreAvailable > 0) {
+    const moreBtn = document.createElement("div");
+    moreBtn.style.cssText = "text-align:center;padding:16px;";
+    let inner = '';
+    if (remaining > 0) {
+      inner += '<button onclick="loadMoreResults()" style="background:var(--panel2);color:var(--text);border:1px solid var(--accent2);padding:10px 20px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;margin:0 6px;">Show more rows (' + remaining + ' already loaded)</button>';
+    }
+    if (samMoreAvailable > 0) {
+      inner += '<button id="load-more-sam-btn" onclick="loadMoreFromSam()" style="background:var(--accent);color:white;border:none;padding:10px 20px;border-radius:6px;cursor:pointer;font-size:13px;font-weight:600;margin:0 6px;">Load 1000 more from SAM (1 API call)</button>';
+    }
+    inner += '<div style="font-size:11px;color:var(--muted);margin-top:8px;">Showing ' + slice.length + ' rows. ' + arr.length + ' loaded in memory. ' + (state.searchTotal || arr.length) + ' total exist on SAM.gov for this search.</div>';
+    moreBtn.innerHTML = inner;
+    area.appendChild(moreBtn);
+  }
+}
+
+function loadMoreResults() {
+  state.renderLimit = (state.renderLimit || 200) + 200;
+  renderResults();
+  // Scroll a bit so user sees the new rows
+  window.scrollBy({ top: 200, behavior: "smooth" });
+}
+
+async function loadMoreFromSam() {
+  // Pulls another page of 1000 from SAM.gov to extend the result set.
+  // Costs exactly 1 SAM API call.
+  if (!state.apiKey) { resetApiKey(); return; }
+  if (!state.lastSearchParams) { alert("Run a search first."); return; }
+  if (state.searchNextOffset === undefined || state.searchNextOffset >= state.searchTotal) {
+    alert("No more results to load from SAM.gov.");
+    return;
+  }
+  const btn = document.getElementById("load-more-sam-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "Fetching next 1000 from SAM…"; }
+  const params = new URLSearchParams(state.lastSearchParams);
+  params.set("offset", String(state.searchNextOffset));
+  params.set("limit", "1000");
+  try {
+    const res = await fetch("https://api.sam.gov/opportunities/v2/search?" + params.toString());
+    if (!res.ok) {
+      const txt = await res.text();
+      alert("SAM.gov error " + res.status + ": " + txt.slice(0,300));
+      if (btn) { btn.disabled = false; btn.textContent = "Load 1000 more from SAM"; }
+      return;
+    }
+    const data = await res.json();
+    const newOpps = data.opportunitiesData || [];
+    // Dedupe by noticeId before appending
+    const existing = new Set(state.results.map(o => o.noticeId));
+    const fresh = newOpps.filter(o => !existing.has(o.noticeId));
+    state.results = state.results.concat(fresh);
+    state.searchNextOffset = state.searchNextOffset + newOpps.length;
+    scoreAllResults();
+    renderResults();
+    document.getElementById("result-count").textContent = " (" + state.results.length + " of " + state.searchTotal + " total available)";
+    // Update the cache too
+    const cacheParams = new URLSearchParams(state.lastSearchParams);
+    setCachedSearch(cacheParams, state.results, state.searchTotal, state.searchNextOffset);
+  } catch (e) {
+    alert("Network error: " + (e.message || e));
+    if (btn) { btn.disabled = false; btn.textContent = "Load 1000 more from SAM"; }
+  }
+}
+
+function renderTable(area, arr) {
+  let html = '<table><thead><tr>';
+  html += '<th></th>';
+  html += '<th data-sort="_fit" title="Heuristic fit score based on your profile">Fit</th>';
+  html += '<th data-sort="title">Title</th>';
+  html += '<th data-sort="fullParentPathName">Agency</th>';
+  html += '<th data-sort="type">Type</th>';
+  html += '<th data-sort="typeOfSetAsideDescription">Set-Aside</th>';
+  html += '<th data-sort="naicsCode">NAICS</th>';
+  html += '<th>State</th>';
+  html += '<th data-sort="postedDate">Posted</th>';
+  html += '<th data-sort="responseDeadLine">Deadline</th>';
+  html += '<th>Award $</th>';
+  html += '</tr></thead><tbody>';
+  arr.forEach(o => {
+    const dDays = daysUntil(o.responseDeadLine);
+    let dCls = "";
+    if (dDays !== null) {
+      if (dDays < 0) dCls = "deadline-passed";
+      else if (dDays <= 7) dCls = "deadline-soon";
+    }
+    const award = o.award?.amount ? fmtAward(o.award.amount) : "";
+    const sb = sizeBadge(o.award?.amount);
+    const isFav = !!state.favorites[o.noticeId];
+    html += '<tr data-id="'+escapeHtml(o.noticeId)+'">';
+    html += '<td><span class="star '+(isFav?"active":"")+'" data-fav="'+escapeHtml(o.noticeId)+'">&#9733;</span></td>';
+    const qf = state.quickFit[o.noticeId];
+    const qfCls = qf === undefined ? "" : (qf >= 75 ? "good" : qf >= 50 ? "ok" : "bad");
+    html += '<td>'+(qf !== undefined ? '<span class="fit-badge '+qfCls+'" style="font-size:11px;padding:2px 6px;">'+qf+'</span>' : '')+'</td>';
+    html += '<td class="title-cell"><div class="title-text">'+escapeHtml((o.title||"").slice(0,120))+(((o.title||"").length>120)?"…":"")+'</div>'+renderSummaryBlock(o.noticeId)+renderFitBlock(o.noticeId)+'</td>';
+    html += '<td>'+escapeHtml(getAgency(o))+'</td>';
+    html += '<td>'+escapeHtml(o.type||"")+'</td>';
+    html += '<td>'+escapeHtml(o.typeOfSetAsideDescription||"")+'</td>';
+    html += '<td>'+escapeHtml(o.naicsCode||"")+'</td>';
+    html += '<td>'+escapeHtml(getState(o))+'</td>';
+    html += '<td>'+escapeHtml(o.postedDate||"")+'</td>';
+    html += '<td class="'+dCls+'">'+(o.responseDeadLine ? escapeHtml(o.responseDeadLine.slice(0,10)) : "—")+'</td>';
+    html += '<td>'+(award ? '<span class="badge award">'+award+'</span>' : "") + (sb ? ' <span class="badge '+sb.cls+'">'+sb.text+'</span>' : "")+'</td>';
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  area.innerHTML = html;
+  // Event delegation — one handler instead of thousands of per-row listeners
+  area.onclick = (e) => {
+    const th = e.target.closest("th[data-sort]");
+    if (th) {
+      const k = th.dataset.sort;
+      if (state.sortKey === k) state.sortDir *= -1;
+      else { state.sortKey = k; state.sortDir = 1; }
+      renderResults();
+      return;
+    }
+    if (e.target.classList.contains("star")) {
+      e.stopPropagation();
+      toggleFav(e.target.dataset.fav);
+      return;
+    }
+    const tr = e.target.closest("tr[data-id]");
+    if (tr) openModal(tr.dataset.id);
+  };
+}
+
+function renderCards(area, arr) {
+  let html = '<div class="cards">';
+  arr.forEach(o => {
+    const dDays = daysUntil(o.responseDeadLine);
+    let dCls = ""; let dTxt = "—";
+    if (o.responseDeadLine) {
+      dTxt = o.responseDeadLine.slice(0,10);
+      if (dDays < 0) dCls = "deadline-passed";
+      else if (dDays <= 7) dCls = "deadline-soon";
+    }
+    const award = o.award?.amount ? fmtAward(o.award.amount) : "";
+    const sb = sizeBadge(o.award?.amount);
+    const isFav = !!state.favorites[o.noticeId];
+    html += '<div class="card" data-id="'+escapeHtml(o.noticeId)+'">';
+    html += '<h3>'+escapeHtml((o.title||"").slice(0,140))+'</h3>';
+    html += renderSummaryBlock(o.noticeId);
+    html += renderFitBlock(o.noticeId);
+    html += '<div class="meta" style="margin-top:6px;">'+escapeHtml(getAgency(o))+'</div>';
+    html += '<div class="meta">'+escapeHtml(o.type||"")+' • '+escapeHtml(getState(o)||"—")+' • NAICS '+escapeHtml(o.naicsCode||"—")+'</div>';
+    html += '<div class="badges">';
+    if (o.typeOfSetAsideDescription) html += '<span class="badge sb">'+escapeHtml(o.typeOfSetAsideDescription)+'</span>';
+    if (award) html += '<span class="badge award">'+award+'</span>';
+    if (sb) html += '<span class="badge '+sb.cls+'">'+sb.text+'</span>';
+    html += '</div>';
+    html += '<div class="footer">';
+    html += '<span class="deadline '+dCls+'">Due: '+dTxt+'</span>';
+    html += '<span class="star '+(isFav?"active":"")+'" data-fav="'+escapeHtml(o.noticeId)+'">&#9733;</span>';
+    html += '</div></div>';
+  });
+  html += '</div>';
+  area.innerHTML = html;
+  // Event delegation for cards too
+  area.onclick = (e) => {
+    if (e.target.classList.contains("star")) {
+      e.stopPropagation();
+      toggleFav(e.target.dataset.fav);
+      return;
+    }
+    const c = e.target.closest(".card");
+    if (c) openModal(c.dataset.id);
+  };
+}
+
+// ============== RECOMMENDATIONS ==============
+function renderRecommendations() {
+  const wrap = document.getElementById("recommendations");
+  const chips = document.getElementById("rec-chips");
+  if (!state.results.length) { wrap.style.display = "none"; return; }
+  // collect top agencies + NAICS codes from results
+  const agencies = {}; const naics = {};
+  state.results.forEach(o => {
+    const a = getAgency(o);
+    if (a) agencies[a] = (agencies[a]||0)+1;
+    if (o.naicsCode) naics[o.naicsCode] = (naics[o.naicsCode]||0)+1;
+  });
+  const topAg = Object.entries(agencies).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const topN = Object.entries(naics).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  if (!topAg.length && !topN.length) { wrap.style.display = "none"; return; }
+  wrap.style.display = "block";
+  chips.innerHTML = "";
+  topAg.forEach(([ag,n]) => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = "Try: " + ag + " (" + n + ")";
+    c.addEventListener("click", () => {
+      document.getElementById("f-agency").value = ag;
+      document.getElementById("f-keyword").value = "";
+      runSearch();
+    });
+    chips.appendChild(c);
+  });
+  topN.forEach(([n,c2]) => {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = "NAICS " + n + " (" + c2 + ")";
+    c.addEventListener("click", () => {
+      document.getElementById("f-naics").value = n;
+      document.getElementById("f-keyword").value = "";
+      runSearch();
+    });
+    chips.appendChild(c);
+  });
+}
+
+// ============== FAVORITES ==============
+function toggleFav(id) {
+  const bid = (state.results.find(o => o.noticeId === id)) || state.favorites[id];
+  if (!bid) return;
+  if (state.favorites[id]) delete state.favorites[id];
+  else state.favorites[id] = bid;
+  updateFavCount();
+  renderResults();
+  if (document.getElementById("tab-favorites").classList.contains("active")) renderFavorites();
+}
+function updateFavCount() {
+  const n = Object.keys(state.favorites).length;
+  document.getElementById("fav-count").textContent = n ? " ("+n+")" : "";
+  document.getElementById("fav-count-2").textContent = n ? " ("+n+")" : "";
+}
+function renderFavorites() {
+  const area = document.getElementById("favorites-area");
+  const arr = Object.values(state.favorites);
+  if (!arr.length) {
+    area.innerHTML = '<div class="empty-fav"><div class="big" style="color:var(--text);font-size:18px;">No favorites yet</div><div>Star bids from search results to save them here.</div></div>';
+    return;
+  }
+  if (state.favView === "table") renderTable(area, arr);
+  else renderCards(area, arr);
+}
+
+// ============== MODAL ==============
+function openModal(id) {
+  const o = state.results.find(x => x.noticeId === id) || state.favorites[id];
+  if (!o) return;
+  state.currentBid = o;
+  document.getElementById("m-title").textContent = o.title || "Untitled";
+  // details pane
+  const award = o.award;
+  const poc = (o.pointOfContact && o.pointOfContact[0]) || {};
+  let html = '';
+  // Fit score block first (most important)
+  const f = state.fitScores[o.noticeId];
+  if (f) {
+    html += '<div style="background:var(--panel2);border-left:4px solid var(--accent2);padding:12px;border-radius:0 6px 6px 0;margin-bottom:16px;"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;"><span class="fit-badge '+f.flag+'" style="font-size:14px;padding:4px 12px;">FIT '+f.score+'/100</span><strong style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;">Good Deals Finder verdict</strong></div><div style="font-size:13px;line-height:1.5;color:var(--text);">'+escapeHtml(f.reason)+'</div></div>';
+  } else if (state.geminiKey) {
+    html += '<div style="margin-bottom:16px;"><button class="fit-btn" onclick="scoreOpportunity(\''+escapeHtml(o.noticeId)+'\')" style="font-size:13px;padding:6px 14px;">Score this opportunity for me</button></div>';
+  }
+  if (state.summaries[o.noticeId]) {
+    const ev = state.estValues[o.noticeId];
+    const evLine = ev ? '<div style="margin-top:6px;font-size:12px;color:var(--gold);"><strong>Est. value:</strong> ~'+fmtAward(ev.value)+' '+(ev.note?'<span style="color:var(--muted);">('+escapeHtml(ev.note)+')</span>':'')+'</div>' : '';
+    html += '<div class="ai-summary'+(state.summaryStatus[o.noticeId]==="error"?" error":"")+'" style="margin-bottom:16px;font-size:13px;"><span class="lbl">What they want (AI summary)</span>'+escapeHtml(state.summaries[o.noticeId])+evLine+'</div>';
+  } else if (state.geminiKey) {
+    html += '<div style="margin-bottom:16px;"><button class="fit-btn" onclick="summarizeOne(\''+escapeHtml(o.noticeId)+'\')" style="font-size:13px;padding:6px 14px;background:var(--panel2);color:#cbd5e1;border:1px dashed var(--accent2);">Summarize this opportunity</button></div>';
+  }
+  // Always show the full posting text if we have it
+  const fullDesc = state.descriptions[o.noticeId];
+  if (fullDesc) {
+    html += '<div class="modal-section"><h4>Full Posting (from SAM.gov)</h4><div class="desc">'+escapeHtml(fullDesc)+'</div></div>';
+  } else {
+    html += '<div class="modal-section"><h4>Full Posting</h4><p><button onclick="loadDescOnDemand(\''+escapeHtml(o.noticeId)+'\')" style="background:var(--accent);color:white;border:none;padding:6px 12px;border-radius:4px;cursor:pointer;font-size:12px;">Load full posting text</button></p></div>';
+  }
+  html += '<div class="modal-grid">';
+  html += '<div class="modal-section"><h4>Notice ID</h4><p>'+escapeHtml(o.noticeId||"")+'</p></div>';
+  html += '<div class="modal-section"><h4>Solicitation #</h4><p>'+escapeHtml(o.solicitationNumber||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Agency</h4><p>'+escapeHtml(getAgency(o))+'</p></div>';
+  html += '<div class="modal-section"><h4>Office</h4><p>'+escapeHtml(o.fullParentPathName||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Type</h4><p>'+escapeHtml(o.type||"")+'</p></div>';
+  html += '<div class="modal-section"><h4>Set-Aside</h4><p>'+escapeHtml(o.typeOfSetAsideDescription||"None")+'</p></div>';
+  html += '<div class="modal-section"><h4>NAICS</h4><p>'+escapeHtml(o.naicsCode||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Classification (PSC)</h4><p>'+escapeHtml(o.classificationCode||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Posted</h4><p>'+escapeHtml(o.postedDate||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Response Deadline</h4><p>'+escapeHtml(o.responseDeadLine||"—")+'</p></div>';
+  html += '<div class="modal-section"><h4>Place of Performance</h4><p>'+escapeHtml(formatPop(o))+'</p></div>';
+  html += '<div class="modal-section"><h4>Status</h4><p>'+escapeHtml(o.active==="Yes"?"Active":"Archived")+'</p></div>';
+  html += '</div>';
+  if (award) {
+    html += '<div class="modal-section"><h4>Award</h4><p>';
+    if (award.amount) html += '<strong>Amount:</strong> $'+escapeHtml(String(award.amount))+'<br>';
+    if (award.awardee?.name) html += '<strong>Awardee:</strong> '+escapeHtml(award.awardee.name)+'<br>';
+    if (award.date) html += '<strong>Date:</strong> '+escapeHtml(award.date)+'<br>';
+    if (award.number) html += '<strong>Number:</strong> '+escapeHtml(award.number);
+    html += '</p></div>';
+  }
+  if (poc.fullName || poc.email || poc.phone) {
+    html += '<div class="modal-section"><h4>Point of Contact</h4><p>';
+    if (poc.fullName) html += escapeHtml(poc.fullName)+'<br>';
+    if (poc.title) html += escapeHtml(poc.title)+'<br>';
+    if (poc.email) html += '<a href="mailto:'+escapeHtml(poc.email)+'">'+escapeHtml(poc.email)+'</a><br>';
+    if (poc.phone) html += escapeHtml(poc.phone);
+    html += '</p></div>';
+  }
+  if (o.uiLink) {
+    html += '<div class="modal-section"><h4>SAM.gov Link</h4><p><a href="'+escapeHtml(o.uiLink)+'" target="_blank">View on SAM.gov</a></p></div>';
+  }
+  if (o.resourceLinks && o.resourceLinks.length) {
+    const att = state.attachmentTexts[o.noticeId];
+    let attStatus = "";
+    if (att) {
+      if (att.text) attStatus = '<div style="font-size:11px;color:var(--good);margin-top:4px;">✓ Read by AI: '+escapeHtml(att.files.join(", "))+'</div>';
+      else if (state.attachmentStatus[o.noticeId] === "blocked") attStatus = '<div style="font-size:11px;color:var(--warn);margin-top:4px;">⚠ SAM.gov blocked direct download (CORS). AI used description only.</div>';
+      else if (att.error) attStatus = '<div style="font-size:11px;color:var(--muted);margin-top:4px;">Note: '+escapeHtml(att.error)+'</div>';
+    }
+    html += '<div class="modal-section"><h4>Attachments</h4><p>';
+    o.resourceLinks.forEach((l,i) => {
+      html += '<a href="'+escapeHtml(l)+'" target="_blank">Attachment '+(i+1)+'</a><br>';
+    });
+    html += '</p>'+attStatus+'</div>';
+  }
+  document.getElementById("mt-details").innerHTML = html;
+
+  // paperwork pane
+  renderPaperwork(o);
+
+  // reset to details tab
+  document.querySelectorAll(".modal-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.mt === "details"));
+  document.getElementById("mt-details").style.display = "block";
+  document.getElementById("mt-paperwork").style.display = "none";
+
+  document.getElementById("modal-bg").classList.add("show");
+}
+function closeModal() {
+  document.getElementById("modal-bg").classList.remove("show");
+  state.currentBid = null;
+}
+function formatPop(o) {
+  const p = o.placeOfPerformance;
+  if (!p) return "—";
+  const parts = [];
+  if (p.city?.name) parts.push(p.city.name);
+  if (p.state?.code || p.state?.name) parts.push(p.state.code || p.state.name);
+  if (p.zip) parts.push(p.zip);
+  if (p.country?.code) parts.push(p.country.code);
+  return parts.length ? parts.join(", ") : "—";
+}
+
+function renderPaperwork(o) {
+  const id = o.noticeId;
+  if (!state.paperworkChecks[id]) state.paperworkChecks[id] = {};
+  const baseTypeKey = (o.baseType || o.type || "").toLowerCase();
+  let items = PAPERWORK_TEMPLATES.default.slice();
+  // attach type-specific
+  const typeMap = { "award notice": "a", "sources sought": "r", "pre-solicitation": "p", "solicitation": "o", "combined synopsis/solicitation": "k" };
+  const code = typeMap[baseTypeKey] || (o.type ? o.type.charAt(0).toLowerCase() : "");
+  const extras = PAPERWORK_TEMPLATES[code] || PAPERWORK_TEMPLATES[o.baseType?.charAt(0).toLowerCase()] || [];
+  items = items.concat(extras);
+
+  let html = '<p style="color:var(--muted);font-size:13px;margin-bottom:12px;">Tailored checklist for this opportunity. Check off as you complete each step. Resets when you close.</p>';
+  html += '<ul class="checklist">';
+  items.forEach((it, i) => {
+    const checked = state.paperworkChecks[id][i] ? "checked" : "";
+    html += '<li><input type="checkbox" data-pw="'+i+'" '+checked+'><div><div class="item-title">'+escapeHtml(it.title)+'</div><div class="item-desc">'+escapeHtml(it.desc)+'</div></div></li>';
+  });
+  html += '</ul>';
+  // progress
+  const done = Object.values(state.paperworkChecks[id]).filter(Boolean).length;
+  html = '<div style="margin-bottom:12px;font-size:13px;color:var(--muted);">Progress: <strong style="color:var(--text);">'+done+' / '+items.length+'</strong></div>' + html;
+
+  document.getElementById("mt-paperwork").innerHTML = html;
+  document.getElementById("mt-paperwork").querySelectorAll("input[type=checkbox]").forEach(cb => {
+    cb.addEventListener("change", () => {
+      state.paperworkChecks[id][cb.dataset.pw] = cb.checked;
+      renderPaperwork(o);
+      // keep paperwork tab visible
+      document.querySelectorAll(".modal-tab-btn").forEach(b => b.classList.toggle("active", b.dataset.mt === "paperwork"));
+      document.getElementById("mt-details").style.display = "none";
+      document.getElementById("mt-paperwork").style.display = "block";
+    });
+  });
+}
+
+// ============== DASHBOARD ==============
+function renderDashboard() {
+  const arr = state.results;
+  if (!arr.length) {
+    document.getElementById("dashboard-empty").style.display = "block";
+    document.getElementById("dashboard-content").style.display = "none";
+    return;
+  }
+  document.getElementById("dashboard-empty").style.display = "none";
+  document.getElementById("dashboard-content").style.display = "block";
+
+  document.getElementById("stat-total").textContent = arr.length;
+  document.getElementById("stat-total-sub").textContent = "in current search";
+  document.getElementById("stat-active").textContent = arr.filter(o => (o.active||"").toLowerCase()==="yes").length;
+  document.getElementById("stat-soon").textContent = arr.filter(o => {
+    const d = daysUntil(o.responseDeadLine);
+    return d !== null && d >= 0 && d <= 7;
+  }).length;
+  const awardSum = arr.reduce((s,o) => s + (Number(String(o.award?.amount||"0").replace(/[^0-9.]/g,"")) || 0), 0);
+  document.getElementById("stat-award").textContent = awardSum >= 1_000_000 ? "$"+(awardSum/1_000_000).toFixed(1)+"M" : (awardSum >= 1000 ? "$"+Math.round(awardSum/1000)+"K" : "$"+awardSum);
+  document.getElementById("stat-setaside").textContent = arr.filter(o => o.typeOfSetAsideDescription).length;
+  document.getElementById("stat-fav").textContent = Object.keys(state.favorites).length;
+
+  // build chart data
+  const agencies = {}, types = {}, setasides = {}, postedByDay = {};
+  arr.forEach(o => {
+    const a = getAgency(o) || "Unknown"; agencies[a] = (agencies[a]||0)+1;
+    const t = o.type || "Unknown"; types[t] = (types[t]||0)+1;
+    const s = o.typeOfSetAsideDescription || "None"; setasides[s] = (setasides[s]||0)+1;
+    const d = o.postedDate ? o.postedDate.slice(0,10) : "Unknown";
+    postedByDay[d] = (postedByDay[d]||0)+1;
+  });
+  const topAgencies = Object.entries(agencies).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const topTypes = Object.entries(types).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const topSA = Object.entries(setasides).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const days = Object.entries(postedByDay).sort((a,b)=>a[0].localeCompare(b[0]));
+
+  drawChart("chart-agency", "bar", topAgencies.map(x=>x[0].slice(0,24)), topAgencies.map(x=>x[1]));
+  drawChart("chart-type", "doughnut", topTypes.map(x=>x[0]), topTypes.map(x=>x[1]));
+  drawChart("chart-setaside", "bar", topSA.map(x=>x[0].slice(0,24)), topSA.map(x=>x[1]));
+  drawChart("chart-posted", "line", days.map(x=>x[0]), days.map(x=>x[1]));
+}
+
+function drawChart(id, type, labels, data) {
+  if (state.charts[id]) state.charts[id].destroy();
+  const ctx = document.getElementById(id);
+  const colors = ["#3b82f6","#10b981","#f59e0b","#ef4444","#8b5cf6","#ec4899","#06b6d4","#84cc16"];
+  state.charts[id] = new Chart(ctx, {
+    type: type,
+    data: {
+      labels: labels,
+      datasets: [{
+        label: "Count",
+        data: data,
+        backgroundColor: type === "line" ? "rgba(59,130,246,0.2)" : colors.slice(0, labels.length),
+        borderColor: type === "line" ? "#3b82f6" : "rgba(255,255,255,0.1)",
+        borderWidth: type === "line" ? 2 : 1,
+        fill: type === "line"
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: type === "doughnut", position: "right", labels: { color: "#f1f5f9", font: { size: 11 } } }
+      },
+      scales: type === "doughnut" ? {} : {
+        x: { ticks: { color: "#94a3b8", font: { size: 10 } }, grid: { color: "rgba(255,255,255,0.05)" } },
+        y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(255,255,255,0.05)" } }
+      }
+    }
+  });
+}
+
+// ============== CSV EXPORT ==============
+function exportCsv() {
+  const arr = state.results;
+  if (!arr.length) { alert("No results to export. Run a search first."); return; }
+  const cols = ["noticeId","title","fullParentPathName","type","typeOfSetAsideDescription","naicsCode","classificationCode","state","postedDate","responseDeadLine","awardAmount","awardee","solicitationNumber","uiLink"];
+  const rows = [cols.join(",")];
+  arr.forEach(o => {
+    const row = [
+      o.noticeId,
+      o.title,
+      getAgency(o),
+      o.type,
+      o.typeOfSetAsideDescription,
+      o.naicsCode,
+      o.classificationCode,
+      getState(o),
+      o.postedDate,
+      o.responseDeadLine,
+      o.award?.amount || "",
+      o.award?.awardee?.name || "",
+      o.solicitationNumber,
+      o.uiLink
+    ].map(v => '"' + String(v||"").replace(/"/g,'""') + '"');
+    rows.push(row.join(","));
+  });
+  const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "govbid-results-" + new Date().toISOString().slice(0,10) + ".csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ============== GO ==============
+init();
+</script>
+</body>
+</html>
