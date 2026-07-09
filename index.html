@@ -287,6 +287,9 @@
   .fit-btn:hover { background: var(--accent); color: white; }
   .fit-btn.pending { color: var(--muted); border-color: var(--muted); cursor: wait; }
   .fit-reason { font-size: 11px; color: var(--muted); margin-top: 4px; line-height: 1.4; font-style: italic; }
+  .fresh-badge { display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 10px; font-weight: 700; margin-left: 4px; vertical-align: middle; }
+  .fresh-badge.today { background: linear-gradient(135deg, #f97316, #ef4444); color: white; }
+  .fresh-badge.recent { background: rgba(249,115,22,0.2); color: #fdba74; border: 1px solid rgba(249,115,22,0.4); }
   td.title-cell { max-width: 380px; }
   td.title-cell .title-text { font-weight: 500; }
 </style>
@@ -427,7 +430,16 @@
       <p style="font-size:11px;color:var(--muted);margin-top:2px;">Pulls text from solicitation PDFs. Slower per call. If SAM blocks downloads (CORS), falls back to description only.</p>
 
       <button class="search-btn" onclick="browseAll()" style="background:var(--good);">⚡ Show me best fits</button>
-      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">Clears narrow filters, keeps your set-aside and date, sorts by fit. Use this every day.</p>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">Sorts purely by fit score — highest-relevance opportunities regardless of when posted.</p>
+
+      <button class="search-btn" onclick="browseAllFresh()" style="background:linear-gradient(135deg,#f97316,#ef4444);margin-top:10px;">🔥 Show me freshest fits</button>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">Prioritizes recent postings so you can quote suppliers before competitors do. Combines recency + fit.</p>
+
+      <button class="search-btn" onclick="browseAllTAA()" style="background:linear-gradient(135deg,#0891b2,#0369a1);margin-top:14px;">🌎 TAA Manufacturing Opportunities</button>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">Apparel/textile manufacturing contracts we can fulfill from our Nicaragua factory. All set-asides, all sizes, all agencies. Compete openly.</p>
+
+      <button class="search-btn" onclick="browseAllBerry()" style="background:linear-gradient(135deg,#dc2626,#991b1b);margin-top:10px;">🇺🇸 Berry Amendment Opportunities</button>
+      <p style="font-size:11px;color:var(--muted);margin-top:4px;text-align:center;">DOD apparel/textile contracts where Berry (100% US manufacturing) applies. For once we have US production capability. All sizes, no set-aside restriction.</p>
       <button class="search-btn" onclick="runSearch()" style="margin-top:8px;">Search (with current filters)</button>
       <button class="reset-btn" onclick="resetFilters()">Reset filters</button>
     </aside>
@@ -450,6 +462,7 @@
           <h2 style="display:inline-block;">Results<span class="count" id="result-count"></span></h2>
         </div>
         <div style="display:flex;gap:8px;align-items:center;">
+          <button id="fresh-fit-btn" onclick="sortByFreshFit()" style="background:linear-gradient(135deg,#f97316,#ef4444);color:white;border:none;padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:700;" title="Fresh + relevant — for beating other bidders to new opportunities">🔥 Freshest fits</button>
           <button id="score-top-btn" onclick="scoreTopVisible()" style="background:var(--panel2);color:var(--text);border:1px solid var(--accent2);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;font-weight:600;">Score top 10 fits</button>
           <button id="sort-fit-btn" onclick="sortByFit()" style="background:var(--panel2);color:var(--muted);border:1px solid var(--border);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;">Sort by fit</button>
           <div class="view-toggle">
@@ -1278,6 +1291,43 @@ async function scoreTopVisible() {
   }
 }
 
+function sortByFreshFit() {
+  // Hybrid: recent + fit. Penalizes each day of age by 2 points off the fit score.
+  // A 65-fit posted today beats a 75-fit posted 6+ days ago.
+  state.sortKey = "_freshFit";
+  state.sortDir = -1;
+  state.filtered.sort((a,b) => {
+    const scoreA = freshFitScore(a);
+    const scoreB = freshFitScore(b);
+    return scoreB - scoreA;
+  });
+  renderResults();
+}
+
+function renderFreshBadge(o) {
+  if (!o.postedDate) return "";
+  const posted = new Date(o.postedDate);
+  if (isNaN(posted)) return "";
+  const ageDays = Math.floor((Date.now() - posted.getTime()) / (1000*60*60*24));
+  if (ageDays <= 1) return ' <span class="fresh-badge today">NEW</span>';
+  if (ageDays <= 5) return ' <span class="fresh-badge recent">'+ageDays+'d</span>';
+  return "";
+}
+
+function freshFitScore(o) {
+  const fit = state.quickFit[o.noticeId] ?? 0;
+  let ageDays = 999;
+  if (o.postedDate) {
+    const posted = new Date(o.postedDate);
+    if (!isNaN(posted)) {
+      ageDays = Math.max(0, Math.floor((Date.now() - posted.getTime()) / (1000*60*60*24)));
+    }
+  }
+  // Every day of age costs 2 points off the fit score, capped at -60
+  const penalty = Math.min(60, ageDays * 2);
+  return fit - penalty;
+}
+
 function sortByFit() {
   state.sortKey = "__fit__";
   state.sortDir = -1;
@@ -1631,8 +1681,190 @@ async function browseAll() {
   const reply = document.getElementById("assistant-reply");
   if (reply) reply.style.display = "none";
   document.getElementById("assistant-input").value = "";
-  // Make sure sort is by fit
+  // Pure best-fit sort (ignores age — surfaces highest-relevance opportunities regardless of when posted)
   state.sortKey = "_fit";
+  state.sortDir = -1;
+  updateSmartKeywords();
+  await runSearch();
+}
+
+async function runMultiCodeSearch(codes, codeType, options) {
+  // codes: array of code strings; codeType: "psc" or "naics"
+  // Each code triggers one SAM.gov call. Results are merged, deduped, scored, and sorted.
+  if (!state.apiKey) { resetApiKey(); return; }
+  const area = document.getElementById("results-area");
+  area.innerHTML = '<div class="state-msg"><div class="spinner"></div><div>Running ' + codes.length + ' parallel searches by ' + codeType.toUpperCase() + '...</div></div>';
+  const daysBack = options?.daysBack ? Math.max(1, Math.min(365, parseInt(options.daysBack))) : 90;
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - daysBack);
+  const rdlFrom = document.getElementById("f-rdl-from").value;
+  const rdlTo = document.getElementById("f-rdl-to").value;
+
+  const buildQs = (code) => {
+    const p = new URLSearchParams();
+    p.set("api_key", state.apiKey);
+    p.set("limit", "300");
+    p.set("offset", "0");
+    p.set("postedFrom", mdy(isoDate(past)));
+    p.set("postedTo", mdy(isoDate(today)));
+    p.set(codeType === "psc" ? "ccode" : "ncode", code);
+    if (options?.agency) p.set("organizationName", options.agency);
+    if (rdlFrom && rdlTo) {
+      p.set("rdlfrom", mdy(rdlFrom));
+      p.set("rdlto", mdy(rdlTo));
+    }
+    return p.toString();
+  };
+
+  const perCode = await Promise.all(codes.map(async (code) => {
+    try {
+      const res = await fetch("https://api.sam.gov/opportunities/v2/search?" + buildQs(code));
+      if (!res.ok) return { code, opps: [], err: "HTTP " + res.status };
+      const data = await res.json();
+      return { code, opps: data.opportunitiesData || [], total: data.totalRecords || 0 };
+    } catch (e) {
+      return { code, opps: [], err: e.message || "fetch failed" };
+    }
+  }));
+
+  // Merge + dedupe, tag each result with which codes matched it
+  const map = new Map();
+  for (const { code, opps } of perCode) {
+    for (const o of opps) {
+      if (!o.noticeId) continue;
+      if (map.has(o.noticeId)) {
+        map.get(o.noticeId)._matchedCodes.push(code);
+      } else {
+        o._matchedCodes = [code];
+        map.set(o.noticeId, o);
+      }
+    }
+  }
+  let merged = Array.from(map.values());
+
+  if (document.getElementById("f-active").checked) {
+    merged = merged.filter(o => (o.active || "").toLowerCase() === "yes");
+  }
+
+  state.results = merged;
+  state.filtered = merged.slice();
+  state.searchTotal = merged.length;
+  state.searchNextOffset = 0;
+  state.lastSearchParams = "multi-" + codeType + ":" + codes.join(",");
+  state.renderLimit = 200;
+  scoreAllResults();
+  renderResults();
+  renderRecommendations();
+
+  const breakdown = perCode.map(r => r.code + ":" + r.opps.length).join(" • ");
+  document.getElementById("result-count").textContent = " (" + merged.length + " unique across " + codes.length + " " + codeType.toUpperCase() + " codes — " + breakdown + ")";
+  summarizeAll(merged);
+}
+
+async function browseAllTAA() {
+  // Apparel/textile manufacturing opportunities we can fulfill from Nicaragua factory (TAA-compliant sourcing).
+  // Not restricted to small business — willing to compete openly with any-size business.
+  // Response deadline filter keeps expired bids hidden.
+  if (!state.apiKey) { resetApiKey(); return; }
+  document.getElementById("f-keyword").value = "";
+  document.getElementById("f-naics").value = "";
+  document.getElementById("f-psc").value = "";
+  document.getElementById("f-agency").value = "";
+  document.getElementById("f-state").value = "";
+  document.getElementById("f-active").checked = true;
+  // Check ALL set-aside checkboxes so we see everything (including Unrestricted and large business set-asides)
+  document.querySelectorAll(".f-sa-cb").forEach(cb => { cb.checked = true; });
+  // Turn OFF the "hide bids I can't qualify for" filter — we can compete regardless of set-aside
+  const eligBox = document.getElementById("f-eligible");
+  if (eligBox) eligBox.checked = false;
+  // Extend posted-date range to catch more of what's still open
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - 90);
+  document.getElementById("f-from").value = isoDate(past);
+  document.getElementById("f-to").value = isoDate(today);
+  // Response deadline: from today onward — hides bids whose deadline has passed
+  const future180 = new Date(); future180.setDate(future180.getDate() + 180);
+  document.getElementById("f-rdl-from").value = isoDate(today);
+  document.getElementById("f-rdl-to").value = isoDate(future180);
+  // Hide assistant panel if open
+  const reply = document.getElementById("assistant-reply");
+  if (reply) reply.style.display = "none";
+  document.getElementById("assistant-input").value = "";
+  // Sort by fresh+fit hybrid (recent + relevant wins)
+  state.sortKey = "_freshFit";
+  state.sortDir = -1;
+  // Search by PSC (Federal Supply Class) codes for the entire Clothing / Individual Equipment family.
+  // Every federal clothing/textile purchase gets tagged with one of these codes regardless of what the title says.
+  // This is MUCH more comprehensive than title-keyword search.
+  const apparelPSCs = [
+    "8405", // Outerwear, Men's
+    "8410", // Outerwear, Women's
+    "8415", // Clothing, Special Purpose (military tactical)
+    "8420", // Underwear, Men's
+    "8425", // Underwear, Women's
+    "8430", // Footwear, Men's
+    "8435", // Footwear, Women's
+    "8440", // Hosiery, Handwear, Clothing Accessories, Men's
+    "8445", // Hosiery, Handwear, Clothing Accessories, Women's
+    "8455", // Badges and Insignia
+    "8460", // Luggage
+    "8465", // Individual Equipment (packs, pouches, rucks)
+    "8470", // Personal Armor
+    "8475"  // Specialized Flight Clothing
+  ];
+  await runMultiCodeSearch(apparelPSCs, "psc", { daysBack: 90 });
+}
+
+async function browseAllBerry() {
+  // DOD apparel/textile contracts where Berry Amendment likely applies (100% US manufacturing required).
+  // For preparation once US manufacturing capability is in place.
+  // Same open-competition scope (not restricted to small business), only future deadlines.
+  if (!state.apiKey) { resetApiKey(); return; }
+  document.getElementById("f-keyword").value = "";
+  document.getElementById("f-naics").value = "";
+  document.getElementById("f-psc").value = "";
+  document.getElementById("f-state").value = "";
+  document.getElementById("f-active").checked = true;
+  // DOD agencies are where Berry Amendment applies
+  document.getElementById("f-agency").value = "DEFENSE";
+  // All set-asides
+  document.querySelectorAll(".f-sa-cb").forEach(cb => { cb.checked = true; });
+  const eligBox = document.getElementById("f-eligible");
+  if (eligBox) eligBox.checked = false;
+  // Extend posted-date range
+  const today = new Date();
+  const past = new Date(); past.setDate(past.getDate() - 90);
+  document.getElementById("f-from").value = isoDate(past);
+  document.getElementById("f-to").value = isoDate(today);
+  const future180 = new Date(); future180.setDate(future180.getDate() + 180);
+  document.getElementById("f-rdl-from").value = isoDate(today);
+  document.getElementById("f-rdl-to").value = isoDate(future180);
+  const reply = document.getElementById("assistant-reply");
+  if (reply) reply.style.display = "none";
+  document.getElementById("assistant-input").value = "";
+  state.sortKey = "_freshFit";
+  state.sortDir = -1;
+  // Same PSC family as TAA button but scoped to DOD agencies (where Berry Amendment lives)
+  const berryPSCs = [
+    "8405", "8410", "8415", "8420", "8425", "8430", "8435",
+    "8440", "8445", "8455", "8465", "8470", "8475"
+  ];
+  await runMultiCodeSearch(berryPSCs, "psc", { daysBack: 90, agency: "DEFENSE" });
+}
+
+async function browseAllFresh() {
+  // Same clearing behavior as browseAll, but sorted by the fresh+fit hybrid
+  // (beats other bidders to new opportunities — recency + fit combined)
+  document.getElementById("f-keyword").value = "";
+  document.getElementById("f-naics").value = "";
+  document.getElementById("f-psc").value = "";
+  document.getElementById("f-agency").value = "";
+  document.getElementById("f-state").value = "";
+  document.getElementById("f-active").checked = true;
+  const reply = document.getElementById("assistant-reply");
+  if (reply) reply.style.display = "none";
+  document.getElementById("assistant-input").value = "";
+  state.sortKey = "_freshFit";
   state.sortDir = -1;
   updateSmartKeywords();
   await runSearch();
@@ -2186,6 +2418,9 @@ function renderResults() {
     if (state.sortKey === "_fit") {
       va = state.quickFit[a.noticeId] ?? 0;
       vb = state.quickFit[b.noticeId] ?? 0;
+    } else if (state.sortKey === "_freshFit") {
+      va = freshFitScore(a);
+      vb = freshFitScore(b);
     } else if (state.sortKey === "responseDeadLine" || state.sortKey === "postedDate") {
       va = a[state.sortKey] ? new Date(a[state.sortKey]).getTime() : 0;
       vb = b[state.sortKey] ? new Date(b[state.sortKey]).getTime() : 0;
@@ -2304,7 +2539,7 @@ function renderTable(area, arr) {
     html += '<td>'+escapeHtml(o.typeOfSetAsideDescription||"")+'</td>';
     html += '<td>'+escapeHtml(o.naicsCode||"")+'</td>';
     html += '<td>'+escapeHtml(getState(o))+'</td>';
-    html += '<td>'+escapeHtml(o.postedDate||"")+'</td>';
+    html += '<td>'+escapeHtml(o.postedDate||"")+renderFreshBadge(o)+'</td>';
     html += '<td class="'+dCls+'">'+(o.responseDeadLine ? escapeHtml(o.responseDeadLine.slice(0,10)) : "—")+'</td>';
     html += '<td>'+(award ? '<span class="badge award">'+award+'</span>' : "") + (sb ? ' <span class="badge '+sb.cls+'">'+sb.text+'</span>' : "")+'</td>';
     html += '</tr>';
